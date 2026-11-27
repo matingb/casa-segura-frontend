@@ -13,10 +13,8 @@ const mocks = vi.hoisted(() => ({
   exportPdf: vi.fn(),
 }));
 
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('../../_hooks/useListaPrecios', () => ({ useListaPrecios: () => mocks.listaState }));
-vi.mock('../../../../../lib/hooks/useClasificacion', () => ({
-  useClasificacion: () => ({ getSubtipoNombre: (id: string) => id }),
-}));
 vi.mock('../../../../../lib/hooks/useExportacionCotizacion', () => ({
   useExportacionCotizacion: () => ({ comprobar: mocks.comprobar, ocupado: false, dialogo: null }),
 }));
@@ -54,6 +52,8 @@ const precio = {
 function listaCompleta() {
   const precios = new Map([['ps1', precio]]);
   return {
+    getCategoriaNombre: () => 'Categoría de prueba',
+    getSubtipoNombre: (id: string) => id,
     sucursalId: 's1',
     sucursalOptions: [{ value: 's1', label: 'Centro' }],
     regionId: '',

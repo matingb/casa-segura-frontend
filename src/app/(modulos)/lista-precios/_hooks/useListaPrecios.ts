@@ -54,18 +54,6 @@ function claveLista(sucursalId: string, regionId: string, revision: number) {
   return JSON.stringify([sucursalId, regionId, revision]);
 }
 
-function getValor(item: StockItem, key: string, getSubtipoNombre: (id: string) => string, precios: PreciosSucursal): string | number | null {
-  if (key === 'subtipo') return getSubtipoNombre(item.subtipoId);
-  if (key === 'precioArs') return item.precioVentaArs;
-  if (key === 'precioUsd') return item.precioVentaUsd;
-  const precio = precios.get(item.id);
-  if (key === 'descuento') return precio?.descuentoTotalPorcentaje ?? null;
-  if (key === 'precioFinalArs') return precio?.precioFinalArs == null ? null : Number(precio.precioFinalArs);
-  if (key === 'precioFinalUsd') return precio?.precioFinalUsd == null ? null : Number(precio.precioFinalUsd);
-  const valor = item[key as keyof StockItem];
-  return typeof valor === 'string' || typeof valor === 'number' ? valor : null;
-}
-
 function mismoContexto(a: ContextoMonetario | null | undefined, b: ContextoMonetario | null | undefined) {
   if (!a || !b) return false;
   return a.cotizacion_version === b.cotizacion_version &&
@@ -91,7 +79,23 @@ export function useListaPrecios() {
   const query = useTableQuery();
   const setQueryFilters = query.setFilters;
   const aplicarFiltroQuery = query.onFilterChange;
-  const { getSubtipoNombre } = useClasificacion();
+  const { getSubtipoNombre, getTipoIdDeSubtipo, getTipoNombre } = useClasificacion();
+  const getCategoriaNombre = useCallback((subtipoId: string) => {
+    const tipoId = getTipoIdDeSubtipo(subtipoId);
+    return tipoId ? getTipoNombre(tipoId) : null;
+  }, [getTipoIdDeSubtipo, getTipoNombre]);
+  const getValor = useCallback((item: StockItem, key: string, precios: PreciosSucursal): string | number | null => {
+    if (key === 'categoria') return getCategoriaNombre(item.subtipoId);
+    if (key === 'subtipo') return getSubtipoNombre(item.subtipoId);
+    if (key === 'precioArs') return item.precioVentaArs;
+    if (key === 'precioUsd') return item.precioVentaUsd;
+    const precio = precios.get(item.id);
+    if (key === 'descuento') return precio?.descuentoTotalPorcentaje ?? null;
+    if (key === 'precioFinalArs') return precio?.precioFinalArs == null ? null : Number(precio.precioFinalArs);
+    if (key === 'precioFinalUsd') return precio?.precioFinalUsd == null ? null : Number(precio.precioFinalUsd);
+    const valor = item[key as keyof StockItem];
+    return typeof valor === 'string' || typeof valor === 'number' ? valor : null;
+  }, [getCategoriaNombre, getSubtipoNombre]);
   const sucursalId = query.filters.sucursal ?? '';
   const sucursalValida = sucursales.some((sucursal) => sucursal.id === sucursalId && sucursal.activo);
   const cotizacionSucursal = useCotizacionSucursal(sucursalValida ? sucursalId : null);
@@ -361,29 +365,29 @@ export function useListaPrecios() {
     };
     FILTER_FIELDS.forEach((campo) => {
       const valores = Array.from(
-        new Set(itemsSucursal.map((item) => String(getValor(item, campo, getSubtipoNombre, precios) ?? '').trim()).filter(Boolean))
+        new Set(itemsSucursal.map((item) => String(getValor(item, campo, precios) ?? '').trim()).filter(Boolean))
       ).sort((a, b) => a.localeCompare(b));
       options[campo] = valores.map((value) => ({ value, label: value }));
     });
     return options;
-  }, [itemsSucursal, getSubtipoNombre, sucursalOptions, regionOptions, precios]);
+  }, [itemsSucursal, getValor, sucursalOptions, regionOptions, precios]);
 
   const aplicarSeleccion = useCallback((stock: StockItem[], preciosVista: PreciosSucursal, sucursalSolicitada = sucursalId) => {
     const q = query.search.trim().toLowerCase();
     const filtrados = stock.filter((item) => item.sucursalId === sucursalSolicitada && item.activo &&
       (!q || item.codigo.toLowerCase().includes(q) || item.nombre.toLowerCase().includes(q)) &&
-      FILTER_FIELDS.every((campo) => !query.filters[campo] || String(getValor(item, campo, getSubtipoNombre, preciosVista)) === query.filters[campo]));
+      FILTER_FIELDS.every((campo) => !query.filters[campo] || String(getValor(item, campo, preciosVista)) === query.filters[campo]));
     return filtrados.sort((a, b) => {
       for (const { sortBy, sortDir } of query.sort) {
-        const va = getValor(a, sortBy, getSubtipoNombre, preciosVista);
-        const vb = getValor(b, sortBy, getSubtipoNombre, preciosVista);
+        const va = getValor(a, sortBy, preciosVista);
+        const vb = getValor(b, sortBy, preciosVista);
         if (va == null || vb == null) { if (va !== vb) return va == null ? 1 : -1; continue; }
         const cmp = typeof va === 'number' && typeof vb === 'number' ? va - vb : String(va).localeCompare(String(vb));
         if (cmp) return sortDir === 'asc' ? cmp : -cmp;
       }
       return a.id.localeCompare(b.id);
     });
-  }, [query.search, query.filters, query.sort, sucursalId, getSubtipoNombre]);
+  }, [query.search, query.filters, query.sort, sucursalId, getValor]);
 
   const revalidarAcceso = useCallback(async () => {
     const solicitado = sucursalId;
@@ -489,6 +493,8 @@ export function useListaPrecios() {
 
   return {
     sucursalId,
+    getCategoriaNombre,
+    getSubtipoNombre,
     actualizarSeleccion,
     revalidarAcceso,
     reintentar,

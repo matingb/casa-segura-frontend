@@ -41,8 +41,11 @@ export function formatPrecio(moneda: 'ARS' | 'USD', value: number | string | nul
   return moneda === 'USD' ? formatUSD(value) : formatARS(value);
 }
 
-export function formatPorcentaje(valor: number | string): string {
-  return `${new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 }).format(Number(valor))}%`;
+export function formatPorcentaje(valor: number | string, minimoDecimales = 0): string {
+  return `${new Intl.NumberFormat('es-AR', {
+    minimumFractionDigits: minimoDecimales,
+    maximumFractionDigits: 2,
+  }).format(Number(valor))}%`;
 }
 
 export function formatMedida(value: number | undefined | null, unidad: string): string {

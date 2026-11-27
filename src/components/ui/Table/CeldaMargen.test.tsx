@@ -18,6 +18,15 @@ describe('CeldaMargen', () => {
     expect(screen.getByText('—')).toHaveAttribute('title', expect.stringContaining('misma moneda'));
   });
 
+  it.each([
+    [10, '90,00%'],
+    [10.5, '89,50%'],
+    [10.24, '89,76%'],
+  ])('muestra dos decimales con un precio de 100 y un costo de %s', (costo, esperado) => {
+    render(<CeldaMargen precioArs={100} costoArs={costo} minimoDecimales={2} />);
+    expect(screen.getByText(esperado)).toBeInTheDocument();
+  });
+
   it('conserva un margen negativo cuando el precio queda por debajo del costo', () => {
     render(<CeldaMargen precioArs={80} costoArs={100} />);
     expect(screen.getByText('-25%')).toBeInTheDocument();

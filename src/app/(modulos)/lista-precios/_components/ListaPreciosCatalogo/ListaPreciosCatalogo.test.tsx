@@ -2,11 +2,12 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ListaPreciosCatalogo from './ListaPreciosCatalogo';
 import { useListaPrecios } from '../../_hooks/useListaPrecios';
-import { useClasificacion } from '../../../../../lib/hooks/useClasificacion';
 import { useExportacionCotizacion } from '../../../../../lib/hooks/useExportacionCotizacion';
 
+const push = vi.hoisted(() => vi.fn());
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
 vi.mock('../../_hooks/useListaPrecios');
-vi.mock('../../../../../lib/hooks/useClasificacion');
 vi.mock('../../../../../lib/hooks/useExportacionCotizacion');
 vi.mock('../../_lib/exportExcel', () => ({ exportarListaPreciosExcel: vi.fn() }));
 vi.mock('../../_lib/exportPdf', () => ({ exportarListaPreciosPdf: vi.fn() }));
@@ -17,10 +18,6 @@ describe('ListaPreciosCatalogo UI con región', () => {
   beforeEach(() => {
     vi.clearAllMocks();
 
-    vi.mocked(useClasificacion).mockReturnValue({
-      getSubtipoNombre: () => 'Cámaras',
-    } as any);
-
     vi.mocked(useExportacionCotizacion).mockReturnValue({
       comprobar: vi.fn(),
       ocupado: false,
@@ -28,6 +25,8 @@ describe('ListaPreciosCatalogo UI con región', () => {
     } as any);
 
     vi.mocked(useListaPrecios).mockReturnValue({
+      getCategoriaNombre: () => 'Videovigilancia',
+      getSubtipoNombre: () => 'Cámaras',
       sucursalId: 'suc-1',
       sucursalOptions: [{ value: 'suc-1', label: 'Sucursal Central' }],
       sucursalNombre: 'Sucursal Central',
@@ -59,6 +58,7 @@ describe('ListaPreciosCatalogo UI con región', () => {
       items: [
         {
           id: 'item-1',
+          productoId: 'producto-1',
           codigo: 'CAM-01',
           nombre: 'Cámara Domo',
           marca: 'Hikvision',
@@ -74,6 +74,7 @@ describe('ListaPreciosCatalogo UI con región', () => {
       pageItems: [
         {
           id: 'item-1',
+          productoId: 'producto-1',
           codigo: 'CAM-01',
           nombre: 'Cámara Domo',
           marca: 'Hikvision',
@@ -127,5 +128,43 @@ describe('ListaPreciosCatalogo UI con región', () => {
     fireEvent.mouseDown(opcionCaba);
 
     expect(onFilterChangeMock).toHaveBeenCalledWith('region', 'reg-1');
+  });
+
+  it('muestra la categoría y la subcategoría en columnas separadas', () => {
+    render(<ListaPreciosCatalogo />);
+
+    expect(screen.getByRole('columnheader', { name: 'Categoría' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Subcategoría' })).toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Clasificación' })).not.toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: 'Videovigilancia' })).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: 'Cámaras' })).toBeInTheDocument();
+  });
+
+  it('abre la configuración del producto o la del stock del PDV seleccionado', () => {
+    const { rerender } = render(<ListaPreciosCatalogo />);
+    const abrirAcciones = () => fireEvent.click(screen.getByRole('button', { name: 'Acciones de Cámara Domo' }));
+
+    abrirAcciones();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Configurar producto' }));
+    expect(push).toHaveBeenLastCalledWith('/productos/producto-1/editar');
+
+    abrirAcciones();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Configurar stock en Sucursal Central' }));
+    expect(push).toHaveBeenLastCalledWith('/stock/item-1/editar');
+
+    const lista = useListaPrecios();
+    const item = { ...lista.pageItems[0], id: 'item-2', sucursalId: 'suc-2' };
+    vi.mocked(useListaPrecios).mockReturnValue({
+      ...lista,
+      sucursalId: 'suc-2',
+      sucursalNombre: 'Sucursal Norte',
+      items: [item],
+      pageItems: [item],
+    });
+    rerender(<ListaPreciosCatalogo />);
+
+    abrirAcciones();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Configurar stock en Sucursal Norte' }));
+    expect(push).toHaveBeenLastCalledWith('/stock/item-2/editar');
   });
 });

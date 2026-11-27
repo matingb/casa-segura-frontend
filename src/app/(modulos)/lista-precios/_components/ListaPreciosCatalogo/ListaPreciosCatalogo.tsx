@@ -1,7 +1,9 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { FileDown, FileSpreadsheet, Building2, MapPin } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { FileDown, FileSpreadsheet, Building2, MapPin, Package, Warehouse } from 'lucide-react';
+import ActionMenu from '../../../../../components/ui/ActionMenu/ActionMenu';
 import Card from '../../../../../components/ui/Card/Card';
 import Button from '../../../../../components/ui/Button/Button';
 import Table, { TableColumn } from '../../../../../components/ui/Table/Table';
@@ -10,7 +12,6 @@ import Combobox from '../../../../../components/ui/Combobox/Combobox';
 import Pagination from '../../../../../components/ui/Pagination/Pagination';
 import { StockItem } from '../../../../../lib/types/Stock';
 import { useListaPrecios } from '../../_hooks/useListaPrecios';
-import { useClasificacion } from '../../../../../lib/hooks/useClasificacion';
 import { formatARS, formatPorcentaje, formatUSD } from '../../../../../lib/utils/formatters';
 import { nombreNivel, ordenarAportes, porcentajesDescuento } from '../../../../../lib/utils/niveles-descuento';
 import Tooltip from '../../../../../components/ui/Tooltip/Tooltip';
@@ -33,8 +34,11 @@ const FILTER_FIELDS: FilterField[] = [
 ];
 
 export default function ListaPreciosCatalogo() {
+  const router = useRouter();
   const {
     sucursalId,
+    getCategoriaNombre,
+    getSubtipoNombre,
     sucursalOptions,
     regionId,
     regionOptions,
@@ -58,7 +62,6 @@ export default function ListaPreciosCatalogo() {
     onFilterChange,
     filterOptions,
   } = useListaPrecios();
-  const { getSubtipoNombre } = useClasificacion();
 
   const [formatoExportacion, setFormatoExportacion] = useState<'Excel' | 'PDF' | null>(null);
   const { comprobar, ocupado, dialogo } = useExportacionCotizacion();
@@ -120,9 +123,6 @@ export default function ListaPreciosCatalogo() {
     });
   };
 
-  // Producto | Clasificación | Precio | Descuento | Precio final | IVA, con las
-  // mismas celdas que Productos y Stock. El precio final es el dato dominante;
-  // el precio de lista queda como referencia (tachado si hay descuento).
   const columns: TableColumn<StockItem>[] = [
     {
       key: 'nombre',
@@ -133,8 +133,17 @@ export default function ListaPreciosCatalogo() {
       sortable: true,
     },
     {
+      key: 'categoria',
+      header: 'Categoría',
+      render: (item) => {
+        const categoria = getCategoriaNombre(item.subtipoId);
+        return <ChipClasificacion texto={categoria ?? 'Sin categoría'} vacio={!categoria} />;
+      },
+      sortable: true,
+    },
+    {
       key: 'subtipo',
-      header: 'Clasificación',
+      header: 'Subcategoría',
       render: (item) => <ChipClasificacion texto={getSubtipoNombre(item.subtipoId)} vacio={!item.subtipoId} />,
       sortable: true,
     },
@@ -218,6 +227,21 @@ export default function ListaPreciosCatalogo() {
       sortable: true,
       align: 'center',
       width: '1%',
+    },
+    {
+      key: 'acciones',
+      header: 'Acciones',
+      align: 'center',
+      width: '1%',
+      render: (item) => (
+        <ActionMenu
+          label={`Acciones de ${item.nombre}`}
+          items={[
+            { label: 'Configuración', icon: <Package size={16} />, onSelect: () => router.push(`/productos/${item.productoId}/editar`) },
+            { label: `Stock en ${sucursalNombre}`, icon: <Warehouse size={16} />, onSelect: () => router.push(`/stock/${item.id}/editar`) },
+          ]}
+        />
+      ),
     },
   ];
 

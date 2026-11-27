@@ -127,6 +127,7 @@ export default function ProductosCatalogo({ busquedaInicial }: { busquedaInicial
       align: 'right',
       render: (producto) => (
         <CeldaMargen
+          minimoDecimales={2}
           precioArs={producto.precio?.ars ?? producto.precioBase}
           precioUsd={producto.precio?.usd ?? producto.precioBaseUsd}
           costoArs={producto.costo ? producto.costo.ars : producto.costoReposicionBase}
