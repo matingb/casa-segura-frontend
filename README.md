@@ -1,36 +1,49 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Casa Segura Frontend
 
-## Getting Started
+Aplicación web de gestión comercial e inventario de Casa Segura, construida con Next.js, React y TypeScript. Se comunica con la API REST del [backend](../casa-segura-backend/README.md), que gestiona los datos y la autenticación. Las solicitudes a `/api` se redirigen a la URL configurada en `NEXT_PUBLIC_API_URL` (por defecto, `http://localhost:8080`).
 
-First, run the development server:
+## Componentes
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+- `src/app/`: páginas de acceso y módulos de productos, stock, clientes, operaciones, cuentas financieras, pedidos de reposición, listas de precios y configuración.
+- `src/components/`: estructura de la aplicación y componentes de interfaz reutilizables.
+- `src/context/`: estado compartido de sesión, sucursal, cotización y notificaciones.
+- `src/lib/`: clientes de API, tipos, utilidades de negocio y exportación a PDF/Excel.
+- `src/**/*.test.*`: pruebas unitarias y de componentes con Vitest.
+
+## Requisitos
+
+Node.js y npm. Para levantar todo el sistema localmente también se necesita Docker Desktop (o compatible) y la [Supabase CLI](https://supabase.com/docs/guides/local-development/cli/getting-started).
+
+## Arranque local
+
+Los repositorios `casa-segura-frontend` y `casa-segura-backend` deben estar juntos en la misma carpeta. Desde una terminal ubicada en `casa-segura-frontend`, inicia Supabase y la API:
+
+```powershell
+Set-Location ..\casa-segura-backend
+npm install
+supabase start
+supabase status
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Supabase local levanta la base de datos, Auth y Storage; el backend incluye las migraciones y el seed de desarrollo. Supabase Studio queda en <http://127.0.0.1:54323>. Si todavía no existe, crea el archivo local de entorno del backend:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```powershell
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+En `casa-segura-backend/.env`, configura `SUPABASE_URL` como `http://127.0.0.1:54321`, `DB_URL` como `postgresql://postgres:postgres@127.0.0.1:54322/postgres`, `SUPABASE_KEY` con la clave `anon` y `SUPABASE_SERVICE_ROLE_KEY` con la clave `service_role` que muestra `supabase status`. La clave `service_role` es privada y debe quedar solo en el backend. Luego, en esa terminal, ejecuta:
 
-## Learn More
+```powershell
+npm run dev
+```
 
-To learn more about Next.js, take a look at the following resources:
+En otra terminal ubicada en cualquiera de los dos repositorios, inicia el frontend:
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```powershell
+Set-Location ..\casa-segura-frontend
+npm install
+if (-not (Test-Path .env.local)) { Copy-Item .env.example .env.local }
+npm run dev
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Abre <http://localhost:3000>. El archivo `.env.example` del frontend apunta a la API local en el puerto `8080`; puedes cambiar `NEXT_PUBLIC_API_URL` en `.env.local` si usas otra URL. Al terminar, detén Supabase con `supabase stop` desde la carpeta del backend. La [guía del backend](../casa-segura-backend/README.md) incluye detalles adicionales de instalación y configuración.
