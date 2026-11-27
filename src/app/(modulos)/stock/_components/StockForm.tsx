@@ -23,7 +23,7 @@ import styles from './StockForm.module.css';
 import PrecioEditor from '../../../../components/PrecioEditor';
 import PrecioDetalle from '../../../../components/PrecioDetalle';
 import { useMontoEdicion, usePrecioEdicion } from '../../../../lib/hooks/usePrecioEdicion';
-import { costoParaGuardar, PrecioEdicion, precioParaGuardar, resolverPrecioVista } from '../../../../lib/utils/precio';
+import { costoParaGuardar, precioParaGuardar, resolverPrecioVista } from '../../../../lib/utils/precio';
 import { useCotizacionSucursal } from '../../../../lib/hooks/useCotizacionSucursal';
 import { CatalogoApiError } from '../../../../lib/api/cotizacion.client';
 import { PrecioResuelto } from '../../../../lib/types/Moneda';
@@ -63,8 +63,12 @@ export default function StockForm({ title, stockItem: stockItemProp, stockItemId
   const { datos: cotizacion, recargar: recargarCotizacion, error: errorCotizacion, cargando: cargandoCotizacion } = useCotizacionSucursal(sucursalId);
   const contextoActual = cotizacion ?? stockItem?.contextoMonetario ?? null;
   const precioVista = resolverPrecioVista(precio.moneda, precio.importe || null, precio.cambiado ? precio.contexto : contextoActual ?? precio.contexto);
-  const { monto: costoEdicion, setMonto: setCosto, resetMonto: resetCosto } = useMontoEdicion(stockItem, stockItem?.costo, stockItem?.costoReposicion, stockItem?.contextoMonetario);
-  const costoVista = resolverPrecioVista(costoEdicion.moneda, costoEdicion.importe || null, contextoActual ?? costoEdicion.contexto);
+  const { monto: costoEdicion, setMonto: setCosto, resetMonto: resetCosto } = useMontoEdicion(
+    stockItem,
+    stockItem?.costoDesdeProducto ? undefined : stockItem?.costo,
+    stockItem?.costoDesdeProducto ? null : stockItem?.costoReposicion,
+    stockItem?.contextoMonetario,
+  );
   const { getSubtipoNombre } = useClasificacion();
   const [productos, setProductos] = useState<ProductoOption[]>([]);
   const [loadingOptions, setLoadingOptions] = useState(!isEditing);
@@ -107,10 +111,9 @@ export default function StockForm({ title, stockItem: stockItemProp, stockItemId
   }, [isEditing]);
 
   const productoSeleccionado = productos.find((p) => p.id === productoSeleccionadoId);
-  const costoInicial = (producto?: ProductoOption): PrecioEdicion => {
-    const importe = producto?.costo ? producto.costo.importe_referencia ?? '' : producto?.costoReposicionBase?.toString() ?? '';
-    return { moneda: producto?.costo?.moneda_referencia ?? 'ARS', importe, contexto: cotizacion ?? contextoActual, cambiado: importe !== '' };
-  };
+  const costoBaseLegado = isEditing ? stockItem?.costoReposicionBase : productoSeleccionado?.costoReposicionBase;
+  const costoProducto = (isEditing ? stockItem?.costoGlobal : productoSeleccionado?.costo)
+    ?? (costoBaseLegado != null ? resolverPrecioVista('ARS', String(costoBaseLegado), contextoActual) : null);
 
   useEffect(() => {
     if (cotizacion && costoEdicion.cambiado && costoEdicion.contexto === null) {
@@ -138,16 +141,18 @@ export default function StockForm({ title, stockItem: stockItemProp, stockItemId
   const numeroDeCampo = (valor: string): number | null => (valor.trim() === '' ? null : Number(valor));
   // Con costo y precio en USD el margen se compara en USD; si no, en ARS con la
   // cotización vigente (igual que el backend).
-  // Sin precio de sucursal rige el precio base del producto: el margen se valida contra él.
+  // Si falta un importe propio, el margen se valida con el valor base del producto.
   const precioProducto = isEditing ? stockItem?.precioGlobal : productoSeleccionado?.precio;
   const usaPrecioProducto = precio.importe.trim() === '' && precioProducto?.importe_referencia != null;
   const precioEfectivo = usaPrecioProducto
     ? resolverPrecioVista(precioProducto!.moneda_referencia, precioProducto!.importe_referencia, contextoActual)
     : precioVista;
-  const monedaPrecio = usaPrecioProducto ? precioProducto!.moneda_referencia : precio.moneda;
-  const margenEnUsd = monedaPrecio === 'USD' && costoEdicion.moneda === 'USD';
+  const costoEfectivo = costoEdicion.importe.trim() === '' && costoProducto
+    ? resolverPrecioVista(costoProducto.moneda_referencia, costoProducto.importe_referencia, contextoActual)
+    : resolverPrecioVista(costoEdicion.moneda, costoEdicion.importe || null, contextoActual ?? costoEdicion.contexto);
+  const margenEnUsd = precioEfectivo.moneda_referencia === 'USD' && costoEfectivo.moneda_referencia === 'USD';
   const simbolo = margenEnUsd ? 'US$' : '$';
-  const costoComparable = margenEnUsd ? costoVista.usd : costoVista.ars;
+  const costoComparable = margenEnUsd ? costoEfectivo.usd : costoEfectivo.ars;
   const precioComparable = margenEnUsd ? precioEfectivo.usd : precioEfectivo.ars;
   const costo = costoComparable === null ? null : Number(costoComparable);
   const precioVenta = precioComparable === null ? null : Number(precioComparable);
@@ -370,7 +375,8 @@ export default function StockForm({ title, stockItem: stockItemProp, stockItemId
                   compacto
                 />
                 <PrecioDetalle
-                  label="Costo de reposición"
+                  label={stockItem.costoDesdeProducto && stockItem.costo?.importe_referencia != null
+                    ? 'Costo de reposición (del producto)' : 'Costo de reposición'}
                   precio={stockItem.costo ?? resolverPrecioVista('ARS', stockItem.costoReposicion?.toString() ?? null, stockItem.contextoMonetario ?? null)}
                   contexto={stockItem.contextoMonetario ?? cotizacion}
                   compacto
@@ -475,7 +481,7 @@ export default function StockForm({ title, stockItem: stockItemProp, stockItemId
                     onChange={id => {
                       setProductoSeleccionadoId(id);
                       setPrecio({ moneda: 'ARS', importe: '', contexto: cotizacion ?? contextoActual, cambiado: false });
-                      setCosto(costoInicial(productos.find((p) => p.id === id)));
+                      resetCosto();
                     }}
                     placeholder="Buscar producto..."
                     disabled={loadingOptions}
@@ -521,6 +527,10 @@ export default function StockForm({ title, stockItem: stockItemProp, stockItemId
                 recargarContexto={recargarCotizacion}
                 tipo="costo"
                 label="Costo de reposición"
+                porDefecto={{
+                  etiqueta: 'el costo base del producto',
+                  precio: isEditing || productoSeleccionado ? costoProducto : undefined,
+                }}
               />
               <Input
                 label="IVA (%)"

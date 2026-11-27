@@ -44,6 +44,93 @@
   max-width: 320px;
 }
 
+.stockAcciones {
+  display: flex;
+}
+
+.stockListado {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  container-type: inline-size;
+}
+
+.stockFila {
+  display: grid;
+  grid-template-columns: minmax(9rem, 1.4fr) repeat(2, minmax(9rem, 1.25fr)) minmax(7rem, 0.8fr) repeat(3, minmax(5.5rem, 0.8fr)) auto;
+  align-items: start;
+  gap: 0.65rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+}
+
+.stockFila > *,
+.stockFila input,
+.stockFila select {
+  min-width: 0;
+}
+
+.stockFila input,
+.stockFila select {
+  width: 100%;
+}
+
+.stockMonto {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.stockQuitar {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  margin-top: 1.5rem;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-bg-elevated);
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.stockQuitar:hover:not(:disabled) {
+  color: var(--color-danger);
+  border-color: var(--color-danger);
+}
+
+.stockCotizacionError {
+  grid-column: 1 / -1;
+  color: var(--color-danger);
+  font-size: 0.8rem;
+}
+
+@container (width < 61rem) {
+  .stockFila {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@container (width < 43rem) {
+  .stockFila {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container (width < 23rem) {
+  .stockFila {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .stockQuitar {
+    margin-top: 0;
+    justify-self: end;
+  }
+}
+
 .chipsSeleccion {
   display: flex;
   align-items: center;

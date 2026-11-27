@@ -3,6 +3,9 @@ import { apiFetch } from '../apiFetch';
 import { errorCatalogo } from './apiError';
 
 export function mapApiProductoSucursalToStockItem(apiData: any): StockItem {
+  const costoArs = apiData.costo_reposicion_resuelto
+    ? apiData.costo_reposicion_resuelto.ars
+    : apiData.costo_reposicion_ars_resuelto ?? apiData.costo_reposicion;
   return {
     id: apiData.id,
     productoId: apiData.producto_id,
@@ -21,9 +24,9 @@ export function mapApiProductoSucursalToStockItem(apiData: any): StockItem {
     descuentoBase: apiData.producto_descuento_base != null ? Number(apiData.producto_descuento_base) : null,
 
     activo: (apiData.habilitado ?? true) && (apiData.producto_activo ?? true),
-    costoReposicion: (apiData.costo_reposicion_ars_resuelto ?? apiData.costo_reposicion) != null
-      ? Number(apiData.costo_reposicion_ars_resuelto ?? apiData.costo_reposicion) : null,
+    costoReposicion: costoArs != null ? Number(costoArs) : null,
     costo: apiData.costo_reposicion_resuelto,
+    costoDesdeProducto: apiData.costo_desde_producto === true,
     precioVentaArs: (apiData.precio_resuelto ? apiData.precio_resuelto.ars : apiData.precio_venta_ars) != null ? Number(apiData.precio_resuelto ? apiData.precio_resuelto.ars : apiData.precio_venta_ars) : null,
     precioVentaUsd: (apiData.precio_resuelto ? apiData.precio_resuelto.usd : apiData.precio_venta_usd) != null ? Number(apiData.precio_resuelto ? apiData.precio_resuelto.usd : apiData.precio_venta_usd) : null,
     precio: apiData.precio_resuelto,

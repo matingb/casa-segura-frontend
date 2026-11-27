@@ -6,17 +6,30 @@
 }
 
 /* Importe + moneda, mismo patrón que valor + unidad en Dimensiones. */
-.conMoneda {
+.conMoneda,
+.conMonedaCompacta {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 5.5rem;
   gap: 0.5rem;
   align-items: end;
 }
 
-.conMoneda select {
+.conMonedaCompacta {
+  grid-template-columns: minmax(0, 1fr) 4.25rem;
+  gap: 0.25rem;
+}
+
+.conMoneda select,
+.conMonedaCompacta select {
   padding: 0 1.6rem 0 0.6rem;
   background-position: right 0.5rem center;
   font-weight: 500;
+}
+
+.conMonedaCompacta select {
+  padding-right: 1rem;
+  padding-left: 0.35rem;
+  background-position: right 0.2rem center;
 }
 
 .celda input.calculado {

@@ -24,7 +24,7 @@ export function textoCotizacion(contexto: ContextoMonetario | null | undefined):
  * calculado. Los avisos (precio heredado, cambio de cotización) ocupan una
  * fila completa solo cuando aparecen.
  */
-export default function PrecioEditor({ value, onChange, original, heredado, porDefecto, label = 'Precio', tipo = 'precio', tabIndex, onKeyDown, contextoActual, recargarContexto }: {
+export default function PrecioEditor({ value, onChange, original, heredado, porDefecto, label = 'Precio', tipo = 'precio', tabIndex, onKeyDown, contextoActual, recargarContexto, compacto = false, disabled = false, placeholder }: {
   value: PrecioEdicion; onChange: (value: PrecioEdicion) => void; original?: PrecioResuelto;
   heredado?: { ars: string | null; usd: string | null };
   /**
@@ -39,6 +39,9 @@ export default function PrecioEditor({ value, onChange, original, heredado, porD
   /** Contexto de PDV para editores de stock; omitido usa el contexto general. */
   contextoActual?: ContextoMonetario | null;
   recargarContexto?: () => Promise<ContextoMonetario | null>;
+  compacto?: boolean;
+  disabled?: boolean;
+  placeholder?: string;
   tabIndex?: number; onKeyDown?: (e: KeyboardEvent<HTMLInputElement>) => void;
 }) {
   const id = useId();
@@ -67,7 +70,7 @@ export default function PrecioEditor({ value, onChange, original, heredado, porD
 
   return <>
     <div className={styles.celda}>
-      <div className={styles.conMoneda}>
+      <div className={compacto ? styles.conMonedaCompacta : styles.conMoneda}>
         <Input
           id={`${id}-importe`}
           label={label}
@@ -76,15 +79,17 @@ export default function PrecioEditor({ value, onChange, original, heredado, porD
           step={value.moneda === 'ARS' ? '0.01' : '0.0001'}
           value={value.importe}
           onChange={e => cambiar(e.target.value)}
-          placeholder={textoPorDefecto ?? 'Sin precio'}
+          placeholder={placeholder ?? textoPorDefecto ?? (tipo === 'costo' ? 'Sin costo' : 'Sin precio')}
+          disabled={disabled}
           tabIndex={tabIndex}
           onKeyDown={onKeyDown}
         />
         <Select
           id={`${id}-moneda`}
-          label="Moneda"
+          label={compacto ? undefined : 'Moneda'}
+          aria-label={compacto ? `Moneda de ${label.toLowerCase()}` : undefined}
           value={value.moneda}
-          disabled={!contexto?.cotizacion_usd_ars && value.importe !== '' && !legado}
+          disabled={disabled || (!contexto?.cotizacion_usd_ars && value.importe !== '' && !legado)}
           onChange={e => cambiarMoneda(e.target.value as Moneda)}
           tabIndex={tabIndex}
         >
@@ -101,7 +106,13 @@ export default function PrecioEditor({ value, onChange, original, heredado, porD
       </p>}
     </div>
 
-    <div className={styles.celda}>
+    {compacto ? (
+      value.importe !== '' && (
+        <p className={styles.ayuda}>
+          {equivalente != null ? `${otra} ${formatPrecio(otra, equivalente)}` : 'Sin cotización'}
+        </p>
+      )
+    ) : <div className={styles.celda}>
       <Input
         id={`${id}-equivalente`}
         label={`Equivalente ${otra}`}
@@ -115,15 +126,23 @@ export default function PrecioEditor({ value, onChange, original, heredado, porD
         {cotizacion ?? 'Configurá el valor del dólar para calcular el equivalente.'}
         {' · '}<Link href={contexto?.origen === 'SUCURSAL' ? '/configuracion?tab=sucursales' : '/configuracion?tab=cotizacion'}>{cotizacion ? 'Cambiar' : 'Configurar'}</Link>
       </p>
-    </div>
+    </div>}
 
     {legado && <div className={styles.aviso}>
       <span>Precio heredado pendiente de revisión. Original: ARS {formatARS(heredado?.ars)} · USD {formatUSD(heredado?.usd)}. Elegí la moneda de referencia y revisá el equivalente antes de guardar.</span>
       {!value.cambiado && <Button type="button" variant="secondary" onClick={() => cambiar(value.importe)}>Confirmar referencia {value.moneda}</Button>}
     </div>}
-    {conflicto && <div className={styles.aviso} role="alert">
-      <span>Cambió la cotización. Tus datos se conservaron; revisá el equivalente antes de guardar.</span>
-      <Button type="button" variant="secondary" onClick={async () => { const nueva = await actualizarContexto(); if (nueva) onChange({ ...value, contexto: nueva }); }}>Actualizar cotización y revisar</Button>
+    {conflicto && (!compacto || value.importe !== '') && <div className={styles.aviso} role="alert">
+      <span>{compacto
+        ? 'Revisá el importe con la cotización del punto de venta.'
+        : 'Cambió la cotización. Tus datos se conservaron; revisá el equivalente antes de guardar.'}</span>
+      <Button type="button" variant="secondary" disabled={disabled || (compacto && !vigente)} tabIndex={compacto ? tabIndex : undefined}
+        onClick={async () => {
+          const nueva = compacto ? vigente : await actualizarContexto();
+          if (nueva) onChange({ ...value, contexto: nueva });
+        }}>
+        {compacto ? 'Usar cotización actual' : 'Actualizar cotización y revisar'}
+      </Button>
     </div>}
     {errorContexto && <p className={styles.error} role="alert">{errorContexto} Se conserva la referencia anterior.</p>}
   </>;

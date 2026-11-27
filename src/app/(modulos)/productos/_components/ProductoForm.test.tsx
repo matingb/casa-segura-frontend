@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ProductoForm from './ProductoForm';
 import { CatalogoApiError } from '../../../../lib/api/apiError';
@@ -15,6 +15,14 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
 vi.mock('../../../../context/ToastContext', () => ({ useToast: () => toast }));
 vi.mock('../../../../context/CotizacionContext', () => ({ useCotizacion: () => ({ datos: cotizacion, recargar: vi.fn(), error: null }) }));
 vi.mock('../../../../context/SucursalContext', () => ({ useSucursales: vi.fn() }));
+vi.mock('../../../../lib/hooks/useCotizacionSucursal', () => ({
+  useCotizacionSucursal: (id: string) => ({
+    datos: id ? { ...cotizacion, cotizacion_version: `cotizacion-${id}` } : null,
+    cargando: false,
+    error: null,
+    recargar: vi.fn(),
+  }),
+}));
 vi.mock('../../../../lib/hooks/useClasificacion', () => ({
   useClasificacion: () => ({
     tipos: [], loading: false, getSubtiposPorTipo: () => [], getTipoIdDeSubtipo: () => '',
@@ -86,56 +94,96 @@ describe('Sucursales al crear un producto', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Nombre' }), { target: { value: 'Cámara domo' } });
   }
 
-  it('permite buscar y elegir varias sucursales con el teclado y quitar una antes de guardar', async () => {
+  function agregarFila() {
+    fireEvent.click(screen.getByRole('button', { name: 'Configurar stock' }));
+    return within(screen.getByRole('group', { name: 'Stock por punto de venta' }));
+  }
+
+  it('agrega filas, excluye puntos de venta repetidos o inactivos y permite quitar una fila', async () => {
     render(<ProductoForm title="Nuevo producto" />);
     completarProducto();
-    const selector = screen.getByRole('combobox', { name: 'Agregar sucursal' });
-    fireEvent.focus(selector);
-    expect(screen.queryByRole('option', { name: 'Sur' })).not.toBeInTheDocument();
-    fireEvent.change(selector, { target: { value: 'Central' } });
-    fireEvent.keyDown(selector, { key: 'Enter' });
-    expect(screen.getByRole('button', { name: 'Quitar Casa Central' })).toBeInTheDocument();
-    fireEvent.focus(selector);
-    expect(screen.queryByRole('option', { name: 'Casa Central' })).not.toBeInTheDocument();
-    fireEvent.change(selector, { target: { value: 'Norte' } });
-    fireEvent.keyDown(selector, { key: 'Enter' });
-    expect(screen.getByRole('button', { name: 'Quitar Norte' })).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Punto de venta' })).not.toBeInTheDocument();
+    const central = agregarFila();
+    expect(screen.getByRole('button', { name: 'Guardar' })).toBeDisabled();
+    expect(central.queryByRole('option', { name: 'Sur' })).not.toBeInTheDocument();
+    fireEvent.change(central.getByRole('combobox', { name: 'Punto de venta' }), { target: { value: 's1' } });
+    const norte = agregarFila();
+    expect(norte.queryByRole('option', { name: 'Casa Central' })).not.toBeInTheDocument();
+    fireEvent.change(norte.getByRole('combobox', { name: 'Punto de venta' }), { target: { value: 's2' } });
     fireEvent.click(screen.getByRole('button', { name: 'Quitar Casa Central' }));
     fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
-    await waitFor(() => expect(productoClient.crear).toHaveBeenCalledWith(expect.objectContaining({ sucursal_ids: ['s2'] }), undefined));
+    await waitFor(() => expect(productoClient.crear).toHaveBeenCalledWith(expect.objectContaining({
+      stock_sucursales: [{ sucursal_id: 's2', margen_minimo: null, descuento: null, cantidad_disponible: 0, stock_minimo: 0 }],
+    }), undefined));
   });
 
   it('permite guardar solo en el catálogo general', async () => {
     render(<ProductoForm title="Nuevo producto" />);
     completarProducto();
     fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
-    await waitFor(() => expect(productoClient.crear).toHaveBeenCalledWith(expect.objectContaining({ sucursal_ids: [] }), undefined));
+    await waitFor(() => expect(productoClient.crear).toHaveBeenCalledWith(expect.objectContaining({ codigo: 'CAM-001' }), undefined));
+    expect(vi.mocked(productoClient.crear).mock.calls[0][0]).not.toHaveProperty('stock_sucursales');
   });
 
-  it('envía juntas todas las sucursales elegidas', async () => {
+  it('envía juntas las configuraciones de stock y usa la cotización de cada punto de venta', async () => {
     render(<ProductoForm title="Nuevo producto" />);
     completarProducto();
-    const selector = screen.getByRole('combobox', { name: 'Agregar sucursal' });
-    for (const nombre of ['Casa Central', 'Norte']) {
-      fireEvent.focus(selector);
-      fireEvent.mouseDown(screen.getByRole('option', { name: nombre }));
+    const central = agregarFila();
+    fireEvent.change(central.getByRole('combobox', { name: 'Punto de venta' }), { target: { value: 's1' } });
+    fireEvent.change(central.getByRole('combobox', { name: 'Moneda de precio sucursal' }), { target: { value: 'USD' } });
+    for (const [name, value] of Object.entries({
+      'Precio sucursal': '10.5', 'Costo reposición': '5000', 'Margen mínimo (%)': '12.5',
+      'Descuento (%)': '0', 'Cantidad inicial': '27', 'Stock mínimo': '5',
+    })) {
+      fireEvent.change(central.getByRole('spinbutton', { name }), { target: { value } });
     }
+    const norte = agregarFila();
+    fireEvent.change(norte.getByRole('combobox', { name: 'Punto de venta' }), { target: { value: 's2' } });
+    fireEvent.change(norte.getByRole('spinbutton', { name: 'Precio sucursal' }), { target: { value: '3000' } });
     fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
-    await waitFor(() => expect(productoClient.crear).toHaveBeenCalledWith(expect.objectContaining({ sucursal_ids: ['s1', 's2'] }), undefined));
+    await waitFor(() => expect(productoClient.crear).toHaveBeenCalledWith(expect.objectContaining({
+      stock_sucursales: [
+        { sucursal_id: 's1', margen_minimo: 12.5, descuento: 0, cantidad_disponible: 27, stock_minimo: 5,
+          precio: { moneda_referencia: 'USD', importe_referencia: '10.5', cotizacion_version: 'cotizacion-s1' },
+          costo: { moneda_referencia: 'ARS', importe_referencia: '5000', cotizacion_version: 'cotizacion-s1' } },
+        { sucursal_id: 's2', margen_minimo: null, descuento: null, cantidad_disponible: 0, stock_minimo: 0,
+          precio: { moneda_referencia: 'ARS', importe_referencia: '3000', cotizacion_version: 'cotizacion-s2' } },
+      ],
+    }), undefined));
   });
 
   it('bloquea guardar si una sucursal seleccionada pierde el acceso', () => {
     const { rerender } = render(<ProductoForm title="Nuevo producto" />);
-    const selector = screen.getByRole('combobox', { name: 'Agregar sucursal' });
-    fireEvent.focus(selector);
-    fireEvent.mouseDown(screen.getByRole('option', { name: 'Norte' }));
+    const norte = agregarFila();
+    fireEvent.change(norte.getByRole('combobox', { name: 'Punto de venta' }), { target: { value: 's2' } });
     vi.mocked(useSucursales).mockReturnValue({
       sucursales: [], isLoading: false, error: null, recargarSucursales: vi.fn(), sucursalOptions: [],
     });
     rerender(<ProductoForm title="Nuevo producto" />);
     expect(screen.getByRole('button', { name: 'Guardar' })).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: 'Quitar Sucursal no disponible' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar fila de stock' }));
     expect(screen.getByRole('button', { name: 'Guardar' })).toBeEnabled();
+  });
+
+  it('conserva el importe al cambiar el punto de venta y permite confirmar la nueva cotización', async () => {
+    render(<ProductoForm title="Nuevo producto" />);
+    completarProducto();
+    const fila = agregarFila();
+    const selector = fila.getByRole('combobox', { name: 'Punto de venta' });
+    fireEvent.change(selector, { target: { value: 's1' } });
+    const precio = fila.getByRole('spinbutton', { name: 'Precio sucursal' });
+    fireEvent.change(precio, { target: { value: '7500' } });
+    fireEvent.change(selector, { target: { value: 's2' } });
+
+    expect(precio).toHaveValue(7500);
+    fireEvent.click(fila.getByRole('button', { name: 'Usar cotización actual' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    await waitFor(() => expect(productoClient.crear).toHaveBeenCalledWith(expect.objectContaining({
+      stock_sucursales: [expect.objectContaining({
+        sucursal_id: 's2',
+        precio: { moneda_referencia: 'ARS', importe_referencia: '7500', cotizacion_version: 'cotizacion-s2' },
+      })],
+    }), undefined));
   });
 });
 

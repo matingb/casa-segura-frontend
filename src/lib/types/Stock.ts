@@ -20,9 +20,10 @@ export interface StockItem {
 
   // Datos específicos del stock (mezclados)
   activo: boolean; // Mezcla entre habilitado y producto_activo
-  /** Costo de reposición en ARS con la cotización vigente. */
+  /** Costo de reposición efectivo en ARS con la cotización vigente. */
   costoReposicion: number | null;
   costo?: PrecioResuelto;
+  costoDesdeProducto?: boolean;
   precioVentaArs: number | null;
   precioVentaUsd: number | null;
   precio?: PrecioResuelto;

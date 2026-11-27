@@ -1,6 +1,6 @@
 'use client';
 
-import { Pencil, Trash2, X } from 'lucide-react';
+import { Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { QRCodeSVG } from 'qrcode.react';
@@ -28,6 +28,7 @@ import { costoParaGuardar, PrecioEdicion, precioParaGuardar, resolverPrecioVista
 import { useCotizacion } from '../../../../context/CotizacionContext';
 import { CatalogoApiError } from '../../../../lib/api/cotizacion.client';
 import { useSucursales } from '../../../../context/SucursalContext';
+import ProductoStockFila, { nuevaFilaStock, stockSucursalParaGuardar, type BorradorStockSucursal } from './ProductoStockFila';
 
 interface ProductoFormProps {
   title: string;
@@ -73,17 +74,23 @@ export default function ProductoForm({ title, producto: productoProp, productoId
   const { datos: cotizacion, recargar: recargarCotizacion } = useCotizacion();
   const { sucursales, isLoading: cargandoSucursales, error: errorSucursales, recargarSucursales } = useSucursales();
   const [borradorSucursales, setBorradorSucursales] = useState<string[] | null>(null);
+  const [filasStock, setFilasStock] = useState<BorradorStockSucursal[]>([]);
+  const siguienteFilaStock = useRef(0);
+  const isEditing = Boolean(producto?.id);
   const sucursalesAsignadas = producto?.sucursales ?? [];
   const idsAsignados = sucursalesAsignadas.map(sucursal => sucursal.id);
   const sucursalIds = borradorSucursales ?? idsAsignados;
   const cambiaronSucursales = sucursalIds.length !== idsAsignados.length || sucursalIds.some(id => !idsAsignados.includes(id));
   const sucursalesActivas = sucursales.filter((sucursal) => sucursal.activo);
   const sucursalesDisponibles = sucursalesActivas.filter((sucursal) => !sucursalIds.includes(sucursal.id));
-  const seleccionNoDisponible = sucursalIds.some(id => !idsAsignados.includes(id) && !sucursalesActivas.some(sucursal => sucursal.id === id));
-  const motivoSucursales = cambiaronSucursales
+  const seleccionNoDisponible = isEditing
+    ? sucursalIds.some(id => !idsAsignados.includes(id) && !sucursalesActivas.some(sucursal => sucursal.id === id))
+    : filasStock.some(fila => fila.sucursalId && !sucursalesActivas.some(sucursal => sucursal.id === fila.sucursalId));
+  const motivoSucursales = (isEditing ? cambiaronSucursales : filasStock.length > 0)
     ? cargandoSucursales ? 'Esperá a que se carguen las sucursales.'
       : errorSucursales ? 'Recargá las sucursales para verificar la selección.'
-        : seleccionNoDisponible ? 'Quitá las sucursales que ya no están disponibles.' : undefined
+        : seleccionNoDisponible ? 'Revisá las sucursales que ya no están disponibles.'
+          : !isEditing && filasStock.some(fila => !fila.sucursalId) ? 'Elegí un punto de venta para cada fila de stock.' : undefined
     : undefined;
 
   const { tipos, loading: loadingClasificacion, getSubtiposPorTipo, getTipoIdDeSubtipo, getTipoNombre, getSubtipoNombre } = useClasificacion();
@@ -99,7 +106,6 @@ export default function ProductoForm({ title, producto: productoProp, productoId
   const [unidadProfundidad, setUnidadProfundidad] = useState<UnidadDimension>('cm');
   const [unidadPeso, setUnidadPeso] = useState<UnidadPeso>('kg');
 
-  const isEditing = Boolean(producto?.id);
   const formRef = useRef<HTMLFormElement>(null);
   const codigoInputRef = useRef<HTMLInputElement>(null);
   const snapshotRef = useRef<string | null>(null);
@@ -138,7 +144,7 @@ export default function ProductoForm({ title, producto: productoProp, productoId
     entries.push(['unidadAncho', unidadAncho]);
     entries.push(['unidadProfundidad', unidadProfundidad]);
     entries.push(['unidadPeso', unidadPeso]);
-    if (!isEditing) entries.push(['sucursalIds', [...sucursalIds].sort().join(',')]);
+    if (!isEditing) entries.push(['stockSucursales', JSON.stringify(filasStock)]);
     entries.sort(([a], [b]) => a.localeCompare(b));
     return JSON.stringify(entries);
   };
@@ -251,7 +257,7 @@ export default function ProductoForm({ title, producto: productoProp, productoId
       checkForChanges();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [subtipoId, codigoQr, unidadAlto, unidadAncho, unidadProfundidad, unidadPeso, borradorSucursales]);
+  }, [subtipoId, codigoQr, unidadAlto, unidadAncho, unidadProfundidad, unidadPeso, borradorSucursales, filasStock]);
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -298,7 +304,8 @@ export default function ProductoForm({ title, producto: productoProp, productoId
       const costoInput = costoParaGuardar(costo, cotizacion);
       const payload = {
         ...body,
-        ...(!isEditing || cambiaronSucursales ? { sucursal_ids: sucursalIds } : {}),
+        ...(!isEditing && filasStock.length > 0 ? { stock_sucursales: filasStock.map(stockSucursalParaGuardar) } : {}),
+        ...(isEditing && cambiaronSucursales ? { sucursal_ids: sucursalIds } : {}),
         ...(!isEditing && imagen === undefined && base?.imagenUrl ? { imagen_url: base.imagenUrl } : {}),
         ...(imagen === null ? { imagen_url: null } : {}),
         ...(precioInput !== undefined ? { precio: precioInput } : {}),
@@ -317,7 +324,14 @@ export default function ProductoForm({ title, producto: productoProp, productoId
         codigoInput.focus();
         return;
       }
-      if (err instanceof CatalogoApiError && err.code === 'COTIZACION_CAMBIO') await recargarCotizacion();
+      if (err instanceof CatalogoApiError && err.code === 'COTIZACION_CAMBIO') {
+        for (const fila of filasStock) {
+          window.dispatchEvent(new CustomEvent('cotizacion-actualizada', {
+            detail: { alcance: 'SUCURSAL', sucursal_id: fila.sucursalId },
+          }));
+        }
+        await recargarCotizacion();
+      }
       if (!(err instanceof CatalogoApiError)) console.error('Error al guardar producto:', err);
       const message = err instanceof Error ? err.message : 'No se pudo guardar el producto. Intenta nuevamente.';
       setSubmitError(message);
@@ -626,8 +640,7 @@ export default function ProductoForm({ title, producto: productoProp, productoId
               />
             </div>
             <p className={styles.hintDescuento}>
-              El descuento general aplica a todas las sucursales. Se puede cambiar por sucursal
-              desde Stock.
+              Cada punto de venta usa el descuento general salvo que tenga uno propio.
             </p>
           </div>
 
@@ -843,48 +856,78 @@ export default function ProductoForm({ title, producto: productoProp, productoId
           {(!isEditing || producto?.sucursales !== undefined) && (
             <div className={styles.section}>
               <h2 className={styles.sectionTitle}>Sucursales</h2>
-              <div className={styles.sucursalesPicker}>
-                <Combobox
-                  label="Agregar sucursal"
-                  options={sucursalesDisponibles.map((sucursal) => ({ value: sucursal.id, label: sucursal.nombre }))}
-                  value=""
-                  onChange={(id) => {
-                    if (id) setBorradorSucursales([...sucursalIds, id]);
-                  }}
-                  placeholder={sucursalesActivas.length > 0 && sucursalesDisponibles.length === 0
-                    ? 'Todas las sucursales agregadas' : 'Seleccionar sucursales'}
-                  disabled={isSaving || Boolean(errorSucursales) || sucursalesDisponibles.length === 0}
-                  loading={cargandoSucursales}
-                  tabIndex={21}
-                />
-              </div>
-              {sucursalIds.length > 0 && (
-                <div className={styles.chipsSeleccion} aria-label="Sucursales seleccionadas">
-                  {sucursalIds.map((id) => {
-                    const nombre = sucursalesAsignadas.find(sucursal => sucursal.id === id)?.nombre
-                      ?? sucursales.find(sucursal => sucursal.id === id)?.nombre ?? 'Sucursal no disponible';
-                    return (
-                      <span key={id} className={styles.chipSeleccion}>
-                        {nombre}
-                        <button
-                          type="button"
-                          aria-label={`Quitar ${nombre}`}
-                          disabled={isSaving}
-                          tabIndex={21}
-                          onClick={() => setBorradorSucursales(sucursalIds.filter(seleccionada => seleccionada !== id))}
-                        >
-                          <X size={12} aria-hidden="true" />
-                        </button>
-                      </span>
-                    );
-                  })}
+              {isEditing ? <>
+                <div className={styles.sucursalesPicker}>
+                  <Combobox
+                    label="Agregar sucursal"
+                    options={sucursalesDisponibles.map((sucursal) => ({ value: sucursal.id, label: sucursal.nombre }))}
+                    value=""
+                    onChange={(id) => {
+                      if (id) setBorradorSucursales([...sucursalIds, id]);
+                    }}
+                    placeholder={sucursalesActivas.length > 0 && sucursalesDisponibles.length === 0
+                      ? 'Todas las sucursales agregadas' : 'Seleccionar sucursales'}
+                    disabled={isSaving || Boolean(errorSucursales) || sucursalesDisponibles.length === 0}
+                    loading={cargandoSucursales}
+                    tabIndex={21}
+                  />
                 </div>
+                {sucursalIds.length > 0 && (
+                  <div className={styles.chipsSeleccion} aria-label="Sucursales seleccionadas">
+                    {sucursalIds.map((id) => {
+                      const nombre = sucursalesAsignadas.find(sucursal => sucursal.id === id)?.nombre
+                        ?? sucursales.find(sucursal => sucursal.id === id)?.nombre ?? 'Sucursal no disponible';
+                      return (
+                        <span key={id} className={styles.chipSeleccion}>
+                          {nombre}
+                          <button
+                            type="button"
+                            aria-label={`Quitar ${nombre}`}
+                            disabled={isSaving}
+                            tabIndex={21}
+                            onClick={() => setBorradorSucursales(sucursalIds.filter(seleccionada => seleccionada !== id))}
+                          >
+                            <X size={12} aria-hidden="true" />
+                          </button>
+                        </span>
+                      );
+                    })}
+                  </div>
+                )}
+                <p className={styles.hintDescuento}>
+                  Podés agregar sucursales o quitar las que no tengan stock disponible ni reservado.
+                </p>
+              </> : (
+                <>
+                  <div className={styles.stockAcciones}>
+                    <Button type="button" variant="secondary" tabIndex={21}
+                      disabled={isSaving || cargandoSucursales || Boolean(errorSucursales) || filasStock.length >= sucursalesActivas.length}
+                      onClick={() => {
+                        const nuevaFila = nuevaFilaStock(siguienteFilaStock.current++);
+                        setFilasStock(filas => [...filas, nuevaFila]);
+                      }}>
+                      <Plus size={16} aria-hidden="true" /> Configurar stock
+                    </Button>
+                  </div>
+                  {filasStock.length > 0 && (
+                    <div className={styles.stockListado}>
+                      {filasStock.map(fila => (
+                        <ProductoStockFila key={fila.id} fila={fila} disabled={isSaving}
+                          opciones={sucursalesActivas.filter(sucursal => !filasStock.some(otra => otra.id !== fila.id && otra.sucursalId === sucursal.id))}
+                          onChange={cambios => setFilasStock(filas => filas.map(actual => actual.id === fila.id ? { ...actual, ...cambios } : actual))}
+                          onQuitar={() => setFilasStock(filas => filas.filter(actual => actual.id !== fila.id))} />
+                      ))}
+                    </div>
+                  )}
+                  <p className={styles.hintDescuento}>
+                    {sucursalesActivas.length === 0 && !cargandoSucursales && !errorSucursales
+                      ? 'No hay puntos de venta disponibles.'
+                      : filasStock.length > 0
+                        ? 'Si dejás el precio, el costo de reposición o el descuento vacío, se usa el valor general del producto.'
+                        : 'Opcional. Podés configurar el stock ahora o asignarlo después desde Stock.'}
+                  </p>
+                </>
               )}
-              <p className={styles.hintDescuento}>
-                {isEditing ? 'Podés agregar sucursales o quitar las que no tengan stock disponible ni reservado.' : sucursalIds.length > 0
-                  ? 'Se agregará a las sucursales elegidas con stock en cero y el precio base del producto.'
-                  : 'Opcional. Si no elegís sucursales, se guardará en el catálogo general para asignarlo después desde Stock.'}
-              </p>
               {errorSucursales && (
                 <div className={styles.validationError} role="alert">
                   {errorSucursales}{' '}
@@ -893,7 +936,7 @@ export default function ProductoForm({ title, producto: productoProp, productoId
                   </button>
                 </div>
               )}
-              {seleccionNoDisponible && <p className={styles.validationError} role="alert">Quitá las sucursales que ya no están disponibles.</p>}
+              {seleccionNoDisponible && <p className={styles.validationError} role="alert">Revisá las sucursales que ya no están disponibles.</p>}
             </div>
           )}
 
