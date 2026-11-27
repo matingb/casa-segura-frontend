@@ -17,8 +17,9 @@ import { nombreNivel, ordenarAportes, porcentajesDescuento } from '../../../../.
 import Tooltip from '../../../../../components/ui/Tooltip/Tooltip';
 import { exportarListaPreciosExcel } from '../../_lib/exportExcel';
 import { exportarListaPreciosPdf } from '../../_lib/exportPdf';
+import { cargarMiniaturasPdf } from '../../_lib/miniaturasPdf';
 import ExportarColumnasModal from '../../../../../components/ExportarColumnasModal/ExportarColumnasModal';
-import { EXPORT_COLUMNS, PDF_EXPORT_COLUMNS, DEFAULT_EXPORT_COLUMN_KEYS } from '../../_lib/exportColumns';
+import { COLUMNA_IMAGEN_PDF, EXPORT_COLUMNS, PDF_EXPORT_COLUMNS, DEFAULT_EXPORT_COLUMN_KEYS } from '../../_lib/exportColumns';
 import styles from './ListaPreciosCatalogo.module.css';
 import ContextoPrecios from '../../../../../components/ContextoPrecios';
 import CeldaProducto from '../../../../../components/ui/Table/CeldaProducto';
@@ -69,6 +70,7 @@ export default function ListaPreciosCatalogo() {
   const vistaActual = useRef({ sucursalId, regionId, contexto, items, precios, regionNombre, sucursalNombre, puedeExportar, filtros: filtrosActuales });
   useEffect(() => {
     vistaActual.current = { sucursalId, regionId, contexto, items, precios, regionNombre, sucursalNombre, puedeExportar, filtros: filtrosActuales };
+    return () => { vistaActual.current.puedeExportar = false; };
   }, [sucursalId, regionId, contexto, items, precios, regionNombre, sucursalNombre, puedeExportar, filtrosActuales]);
   const exportacionAbierta = useRef<{
     formato: 'Excel' | 'PDF';
@@ -102,13 +104,16 @@ export default function ListaPreciosCatalogo() {
     exportacionAbierta.current = null;
     if (!vistaCapturadaVigente(captura)) return;
     const exportar = captura.formato === 'PDF' ? exportarListaPreciosPdf : exportarListaPreciosExcel;
+    const conImagenes = captura.formato === 'PDF' && selectedKeys.includes(COLUMNA_IMAGEN_PDF);
     void comprobar({
       contexto: captura.contexto,
       conservar: async () => {
         if (!vistaCapturadaVigente(captura)) throw new Error('La selección, los filtros o los precios cambiaron antes de exportar.');
+        const miniaturas = conImagenes ? await cargarMiniaturasPdf(captura.items) : undefined;
+        if (conImagenes && !vistaCapturadaVigente(captura)) throw new Error('La selección, los filtros o los precios cambiaron durante la descarga de imágenes.');
         await revalidarAcceso();
         if (!vistaCapturadaVigente(captura)) throw new Error('La selección, los filtros o los precios cambiaron durante la comprobación.');
-        exportar(captura.items, selectedKeys, captura.sucursalNombre, getSubtipoNombre, captura.contexto, captura.precios, captura.regionNombre);
+        exportar(captura.items, selectedKeys, captura.sucursalNombre, getSubtipoNombre, captura.contexto, captura.precios, captura.regionNombre, miniaturas);
       },
       actualizar: async () => {
         if (!vistaCapturadaVigente(captura)) throw new Error('La selección, los filtros o los precios cambiaron antes de actualizar la lista.');
@@ -118,7 +123,16 @@ export default function ListaPreciosCatalogo() {
           despues.filtros !== captura.filtros || nuevos.sucursalId !== captura.sucursalId || nuevos.regionId !== captura.regionId) {
           throw new Error('La selección cambió durante la actualización de la lista.');
         }
-        exportar(nuevos.items, selectedKeys, nuevos.sucursalNombre, getSubtipoNombre, nuevos.contexto, nuevos.precios, nuevos.regionNombre ?? captura.regionNombre);
+        const miniaturas = conImagenes ? await cargarMiniaturasPdf(nuevos.items) : undefined;
+        if (conImagenes) {
+          await revalidarAcceso();
+          const actual = vistaActual.current;
+          if (!actual.puedeExportar || actual.sucursalId !== captura.sucursalId || actual.regionId !== captura.regionId ||
+            actual.filtros !== captura.filtros || actual.contexto !== nuevos.contexto || actual.precios !== nuevos.precios) {
+            throw new Error('La selección, los filtros o los precios cambiaron durante la descarga de imágenes.');
+          }
+        }
+        exportar(nuevos.items, selectedKeys, nuevos.sucursalNombre, getSubtipoNombre, nuevos.contexto, nuevos.precios, nuevos.regionNombre ?? captura.regionNombre, miniaturas);
       },
     });
   };

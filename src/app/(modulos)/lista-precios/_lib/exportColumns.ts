@@ -30,7 +30,10 @@ export const EXPORT_COLUMNS: ExportColumn[] = [
   { key: 'cantidadReservada', label: 'Cantidad reservada', getValue: (item) => item.cantidadReservada },
 ];
 
+export const COLUMNA_IMAGEN_PDF = 'imagen';
+
 export const PDF_EXPORT_COLUMNS: ExportColumn[] = [
+  { key: COLUMNA_IMAGEN_PDF, label: 'Imagen', getValue: () => '' },
   ...EXPORT_COLUMNS,
   { key: 'monedaReferencia', label: 'Moneda de referencia', getValue: (item) => item.precio?.moneda_referencia ?? 'ARS' },
 ];

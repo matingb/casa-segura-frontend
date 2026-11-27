@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ListaPreciosCatalogo from './ListaPreciosCatalogo';
 import { ContextoMonetario } from '../../../../../lib/types/Moneda';
@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   revalidarAcceso: vi.fn(),
   exportExcel: vi.fn(),
   exportPdf: vi.fn(),
+  cargarMiniaturasPdf: vi.fn(),
 }));
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
@@ -18,13 +19,9 @@ vi.mock('../../_hooks/useListaPrecios', () => ({ useListaPrecios: () => mocks.li
 vi.mock('../../../../../lib/hooks/useExportacionCotizacion', () => ({
   useExportacionCotizacion: () => ({ comprobar: mocks.comprobar, ocupado: false, dialogo: null }),
 }));
-vi.mock('../../../../../components/ExportarColumnasModal/ExportarColumnasModal', () => ({
-  default: ({ onConfirm }: { onConfirm: (keys: string[]) => void }) => (
-    <button type="button" onClick={() => onConfirm(['nombre', 'precioFinalArs'])}>Confirmar columnas</button>
-  ),
-}));
 vi.mock('../../_lib/exportExcel', () => ({ exportarListaPreciosExcel: mocks.exportExcel }));
 vi.mock('../../_lib/exportPdf', () => ({ exportarListaPreciosPdf: mocks.exportPdf }));
+vi.mock('../../_lib/miniaturasPdf', () => ({ cargarMiniaturasPdf: mocks.cargarMiniaturasPdf }));
 
 const contexto = {
   cotizacion_usd_ars: null,
@@ -89,17 +86,63 @@ describe('ListaPreciosCatalogo exportación', () => {
     vi.clearAllMocks();
     mocks.listaState = listaCompleta();
     mocks.revalidarAcceso.mockResolvedValue(undefined);
+    mocks.cargarMiniaturasPdf.mockResolvedValue(new Map());
     mocks.comprobar.mockImplementation(async (options: { conservar: () => Promise<void> }) => options.conservar());
   });
 
   it('revalida y exporta el snapshot completo vigente', async () => {
     render(<ListaPreciosCatalogo />);
     fireEvent.click(screen.getByRole('button', { name: 'Exportar PDF' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Confirmar columnas' }));
+    const modal = within(screen.getByRole('dialog'));
+    expect(modal.getByRole('checkbox', { name: 'Imagen' })).not.toBeChecked();
+    fireEvent.click(modal.getByRole('button', { name: 'Exportar' }));
 
     await waitFor(() => expect(mocks.exportPdf).toHaveBeenCalledTimes(1));
     expect(mocks.revalidarAcceso).toHaveBeenCalledTimes(1);
+    expect(mocks.cargarMiniaturasPdf).not.toHaveBeenCalled();
     expect(mocks.exportExcel).not.toHaveBeenCalled();
+  });
+
+  it('pasa las miniaturas al PDF solo cuando se elige Imagen', async () => {
+    const lista = listaCompleta();
+    const miniaturas = new Map([['foto.jpg', 'miniatura']]);
+    mocks.listaState = lista;
+    mocks.cargarMiniaturasPdf.mockResolvedValue(miniaturas);
+    render(<ListaPreciosCatalogo />);
+    fireEvent.click(screen.getByRole('button', { name: 'Exportar PDF' }));
+    const modal = within(screen.getByRole('dialog'));
+    fireEvent.click(modal.getByRole('checkbox', { name: 'Imagen' }));
+    fireEvent.click(modal.getByRole('button', { name: 'Exportar' }));
+
+    await waitFor(() => expect(mocks.exportPdf).toHaveBeenCalledWith(
+      lista.items, expect.arrayContaining(['imagen']), lista.sucursalNombre, lista.getSubtipoNombre,
+      lista.contexto, lista.precios, lista.regionNombre, miniaturas,
+    ));
+    expect(mocks.cargarMiniaturasPdf).toHaveBeenCalledWith(lista.items);
+  });
+
+  it('Excel no ofrece la columna Imagen', () => {
+    render(<ListaPreciosCatalogo />);
+    fireEvent.click(screen.getByRole('button', { name: 'Exportar Excel' }));
+    expect(within(screen.getByRole('dialog')).queryByRole('checkbox', { name: 'Imagen' })).toBeNull();
+  });
+
+  it('descarta el PDF si cambian los filtros mientras se descargan las fotos', async () => {
+    const { promise, resolve } = Promise.withResolvers<Map<string, string>>();
+    mocks.cargarMiniaturasPdf.mockReturnValue(promise);
+    const { rerender } = render(<ListaPreciosCatalogo />);
+    fireEvent.click(screen.getByRole('button', { name: 'Exportar PDF' }));
+    const modal = within(screen.getByRole('dialog'));
+    fireEvent.click(modal.getByRole('checkbox', { name: 'Imagen' }));
+    fireEvent.click(modal.getByRole('button', { name: 'Exportar' }));
+    const rechazo = expect(mocks.comprobar.mock.results[0].value).rejects.toThrow('durante la descarga de imágenes');
+
+    mocks.listaState = { ...listaCompleta(), search: 'Otro producto' };
+    rerender(<ListaPreciosCatalogo />);
+    resolve(new Map());
+
+    await rechazo;
+    expect(mocks.exportPdf).not.toHaveBeenCalled();
   });
 
   it.each(['PDF', 'Excel'])('bloquea una confirmación de %s si el snapshot quedó incompleto', async (formato) => {
@@ -116,7 +159,7 @@ describe('ListaPreciosCatalogo exportación', () => {
       isLoading: true,
     };
     rerender(<ListaPreciosCatalogo />);
-    fireEvent.click(screen.getByRole('button', { name: 'Confirmar columnas' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Exportar' }));
 
     expect(mocks.comprobar).not.toHaveBeenCalled();
     expect(mocks.exportPdf).not.toHaveBeenCalled();
