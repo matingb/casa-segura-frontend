@@ -14,6 +14,9 @@ vi.mock('../../../../lib/api/clasificacion.client', () => ({
     crearSubtipo: vi.fn(),
     eliminarSubtipo: vi.fn(),
     renombrarSubtipo: vi.fn(),
+    setDescuentoGeneral: vi.fn(),
+    setDescuentoSucursal: vi.fn(),
+    eliminarDescuentoSucursal: vi.fn(),
   },
 }));
 
@@ -69,6 +72,14 @@ describe('CategoriasConfiguracion', () => {
     fireEvent.click(screen.getByText('Herramientas'));
 
     expect(await screen.findByText('Manuales')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Subcategorías' })).toBeInTheDocument();
+    const subtipo = screen.getByRole('button', { name: 'Manuales' });
+    expect(subtipo).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(subtipo);
+    expect(subtipo).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('Descuento general de la categoría')).toBeInTheDocument();
+    expect(screen.getByText('Descuento general de la subcategoría')).toBeInTheDocument();
+    expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument();
   });
 
   it('permite crear una nueva categoría', async () => {
@@ -116,8 +127,11 @@ describe('CategoriasConfiguracion', () => {
     renderComponent();
     await screen.findByText('Herramientas');
 
-    // Clic en "+ Subcategoría" en la tarjeta de Herramientas
-    fireEvent.click(screen.getByLabelText('Agregar subcategoría a Herramientas'));
+    expect(screen.queryByLabelText('Agregar subcategoría a Herramientas')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('Herramientas'));
+    const agregar = screen.getByRole('button', { name: 'Agregar subcategoría a Herramientas' });
+    expect(agregar.parentElement?.lastElementChild).toBe(agregar);
+    fireEvent.click(agregar);
 
     const input = screen.getByLabelText('Nombre de la subcategoría');
     fireEvent.change(input, { target: { value: 'Eléctricas' } });
@@ -193,5 +207,111 @@ describe('CategoriasConfiguracion', () => {
     fireEvent.focus(screen.getByRole('combobox'));
 
     expect(await screen.findByRole('option', { name: 'Sucursal Mendoza' })).toBeInTheDocument();
+  });
+
+  it('solo envía un cambio al aplicar 0% de descuento general si había un valor guardado', async () => {
+    renderComponent();
+    fireEvent.click(await screen.findByText('Herramientas'));
+    const editarGeneral = 'Editar descuento general de Herramientas';
+    const etiquetaGeneral = 'Descuento general de la categoría';
+    expect(screen.getByText('Sin descuento')).toBeInTheDocument();
+    expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Guardar' })).not.toBeInTheDocument();
+    expect(screen.queryByText('No hay cambios para guardar.')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: editarGeneral }));
+    fireEvent.change(screen.getByRole('spinbutton', { name: etiquetaGeneral }), { target: { value: '0' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
+    expect(screen.getByText('Sin descuento')).toBeInTheDocument();
+    expect(clasificacionClient.setDescuentoGeneral).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: editarGeneral }));
+    fireEvent.change(screen.getByRole('spinbutton', { name: etiquetaGeneral }), { target: { value: '12.5' } });
+    vi.mocked(clasificacionClient.obtenerTipos).mockResolvedValue([{ ...mockTipos[0], descuentoGeneral: 12.5 }]);
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
+    await waitFor(() => expect(screen.getAllByText('12,5% de descuento')).toHaveLength(2));
+    expect(clasificacionClient.setDescuentoGeneral).toHaveBeenCalledWith('tipos', 't1', 12.5);
+
+    fireEvent.click(screen.getByRole('button', { name: editarGeneral }));
+    const campo = screen.getByRole('spinbutton', { name: etiquetaGeneral });
+    expect(campo).toHaveValue(12.5);
+    fireEvent.change(campo, { target: { value: '0' } });
+    vi.mocked(clasificacionClient.obtenerTipos).mockResolvedValue(mockTipos);
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
+    expect(await screen.findByText('Sin descuento')).toBeInTheDocument();
+    expect(clasificacionClient.setDescuentoGeneral).toHaveBeenLastCalledWith('tipos', 't1', null);
+  });
+
+  it('aplicar 0% elimina una excepción existente y no crea una nueva', async () => {
+    vi.mocked(clasificacionClient.obtenerTipos).mockResolvedValue([
+      {
+        ...mockTipos[0],
+        descuentosSucursal: [
+          { id: 'd1', sucursalId: 'suc1', sucursalNombre: 'Casa Central', porcentaje: 10 },
+        ],
+      },
+    ]);
+    renderComponent();
+    fireEvent.click(await screen.findByText('Herramientas'));
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar sucursal' }));
+    fireEvent.focus(screen.getByRole('combobox'));
+    fireEvent.mouseDown(screen.getByRole('option', { name: 'Sucursal Mendoza' }));
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Descuento' }), { target: { value: '0' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    expect(clasificacionClient.setDescuentoSucursal).not.toHaveBeenCalled();
+    expect(clasificacionClient.eliminarDescuentoSucursal).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Editar descuento de Casa Central' }));
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Descuento' }), { target: { value: '0' } });
+    vi.mocked(clasificacionClient.obtenerTipos).mockResolvedValue(mockTipos);
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
+    expect(await screen.findByText('No hay descuentos por sucursal.')).toBeInTheDocument();
+    expect(clasificacionClient.setDescuentoSucursal).not.toHaveBeenCalled();
+    expect(clasificacionClient.eliminarDescuentoSucursal).toHaveBeenCalledExactlyOnceWith('d1');
+  });
+
+  it('muestra los descuentos como chips y reemplaza la excepción cuando cambia de sucursal', async () => {
+    const categoria = { ...mockTipos[0], descuentoGeneral: 5 };
+    const descuentoOriginal = { id: 'd1', sucursalId: 'suc1', sucursalNombre: 'Casa Central', porcentaje: 10 };
+    const descuentoNuevo = { id: 'd2', sucursalId: 'suc2', sucursalNombre: 'Sucursal Mendoza', porcentaje: 15 };
+    vi.mocked(clasificacionClient.obtenerTipos).mockResolvedValue([
+      { ...categoria, descuentosSucursal: [descuentoOriginal] },
+    ]);
+
+    renderComponent();
+    const encabezado = await screen.findByRole('button', { name: /Herramientas.*5% de descuento/ });
+    fireEvent.click(encabezado);
+    expect(screen.getByText('Casa Central')).toBeInTheDocument();
+    expect(screen.getByText('10% de descuento')).toBeInTheDocument();
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Editar descuento de Casa Central' }));
+    fireEvent.focus(screen.getByRole('combobox'));
+    fireEvent.mouseDown(screen.getByRole('option', { name: 'Sucursal Mendoza' }));
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Descuento' }), { target: { value: '15' } });
+
+    vi.mocked(clasificacionClient.eliminarDescuentoSucursal).mockRejectedValueOnce(new Error('Error al quitar el descuento de origen'));
+    vi.mocked(clasificacionClient.obtenerTipos).mockResolvedValue([
+      { ...categoria, descuentosSucursal: [descuentoOriginal, descuentoNuevo] },
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
+    expect(await screen.findByText('15% de descuento')).toBeInTheDocument();
+    expect(clasificacionClient.setDescuentoSucursal).toHaveBeenCalledWith('tipos', 't1', 'suc2', 15);
+    expect(clasificacionClient.eliminarDescuentoSucursal).toHaveBeenCalledWith('d1');
+
+    vi.mocked(clasificacionClient.obtenerTipos).mockResolvedValue([{ ...categoria, descuentosSucursal: [descuentoNuevo] }]);
+    fireEvent.click(await screen.findByRole('button', { name: 'Reintentar' }));
+    await waitFor(() => expect(screen.queryByRole('combobox')).not.toBeInTheDocument());
+    expect(clasificacionClient.setDescuentoSucursal).toHaveBeenCalledTimes(1);
+    expect(clasificacionClient.eliminarDescuentoSucursal).toHaveBeenCalledTimes(2);
+    expect(clasificacionClient.eliminarDescuentoSucursal).toHaveBeenLastCalledWith('d1');
+
+    vi.mocked(clasificacionClient.obtenerTipos).mockResolvedValue([categoria]);
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar descuento de Sucursal Mendoza' }));
+    await waitFor(() => {
+      expect(screen.queryByText('15% de descuento')).not.toBeInTheDocument();
+    });
+    expect(clasificacionClient.eliminarDescuentoSucursal).toHaveBeenCalledWith('d2');
   });
 });

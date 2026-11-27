@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Pencil } from 'lucide-react';
+import { ChevronRight, Folder, Pencil, Plus, Trash2 } from 'lucide-react';
 import BotonConMotivo from '../../../../components/ui/Button/BotonConMotivo';
 import MarcaObligatoria from '../../../../components/ui/MarcaObligatoria/MarcaObligatoria';
 import { useClasificacion, notifyClasificacionChanged } from '../../../../lib/hooks/useClasificacion';
@@ -9,6 +9,8 @@ import { clasificacionClient } from '../../../../lib/api/clasificacion.client';
 import { ReferenciaSucursalGlobal, sucursalClient } from '../../../../lib/api/sucursal.client';
 import { useToast } from '../../../../context/ToastContext';
 import DescuentoEditor from './DescuentoEditor';
+import descuentoStyles from './DescuentoEditor.module.css';
+import DescuentoEtiqueta from './DescuentoEtiqueta';
 import styles from './CategoriasConfiguracion.module.css';
 
 export default function CategoriasConfiguracion() {
@@ -80,8 +82,7 @@ export default function CategoriasConfiguracion() {
     notifyClasificacionChanged();
   };
 
-  const empezarEdicionTipo = (tipo: { id: string; nombre: string }, e: React.MouseEvent) => {
-    e.stopPropagation();
+  const empezarEdicionTipo = (tipo: { id: string; nombre: string }) => {
     setEditandoSubtipoId(null);
     setEditandoTipoId(tipo.id);
     setNombreEdicion(tipo.nombre);
@@ -101,7 +102,6 @@ export default function CategoriasConfiguracion() {
 
   const guardarNombre = async (e: React.FormEvent, nombreActual: string) => {
     e.preventDefault();
-    e.stopPropagation();
     const nombre = nombreEdicion.trim();
     if (!nombre) return;
     if (nombre === nombreActual) {
@@ -127,14 +127,11 @@ export default function CategoriasConfiguracion() {
     }
   };
 
-  /** Formulario en línea para renombrar; no deja que el click o el teclado lleguen al acordeón. */
   const formularioNombre = (nombreActual: string, etiqueta: string) => (
     <form
       className={styles.editNameForm}
       onSubmit={(e) => guardarNombre(e, nombreActual)}
-      onClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
-        e.stopPropagation();
         if (e.key === 'Escape') cancelarEdicion();
       }}
     >
@@ -198,8 +195,7 @@ export default function CategoriasConfiguracion() {
   };
 
   // Eliminar categoría
-  const handleDeleteTipo = async (tipoId: string, tipoNombre: string, e: React.MouseEvent) => {
-    e.stopPropagation();
+  const handleDeleteTipo = async (tipoId: string, tipoNombre: string) => {
     const confirmed = window.confirm(
       `¿Estás seguro de eliminar la categoría "${tipoNombre}"? También se eliminarán todas sus subcategorías asociadas.`
     );
@@ -242,8 +238,7 @@ export default function CategoriasConfiguracion() {
   };
 
   // Eliminar subcategoría
-  const handleDeleteSubtipo = async (subtipoId: string, subtipoNombre: string, e: React.MouseEvent) => {
-    e.stopPropagation();
+  const handleDeleteSubtipo = async (subtipoId: string, subtipoNombre: string) => {
     const confirmed = window.confirm(`¿Estás seguro de eliminar la subcategoría "${subtipoNombre}"?`);
     if (!confirmed) return;
 
@@ -355,77 +350,44 @@ export default function CategoriasConfiguracion() {
             return (
               <div key={tipo.id} className={styles.categoryCard}>
                 {/* Encabezado de la categoría */}
-                <div
-                  className={styles.categoryHeader}
-                  onClick={() => toggleTipoExpanded(tipo.id)}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      toggleTipoExpanded(tipo.id);
-                    }
-                  }}
-                  aria-expanded={isExpanded}
-                >
-                  <div className={styles.categoryHeaderLeft}>
-                    <svg
-                      className={`${styles.chevronIcon} ${isExpanded ? styles.chevronOpen : ''}`}
-                      width="16"
-                      height="16"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2.5"
+                <div className={styles.categoryHeader}>
+                  {editandoTipoId === tipo.id ? (
+                    formularioNombre(tipo.nombre, 'Nombre de la categoría')
+                  ) : (
+                    <button
+                      type="button"
+                      className={styles.categoryHeaderLeft}
+                      onClick={() => toggleTipoExpanded(tipo.id)}
+                      aria-expanded={isExpanded}
                     >
-                      <polyline points="9 18 15 12 9 6" />
-                    </svg>
-                    <div className={styles.categoryIconWrapper}>
-                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                        <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
-                      </svg>
-                    </div>
-                    {editandoTipoId === tipo.id ? (
-                      formularioNombre(tipo.nombre, 'Nombre de la categoría')
-                    ) : (
-                      <div className={styles.categoryTitleGroup}>
+                      <ChevronRight
+                        className={`${styles.chevronIcon} ${isExpanded ? styles.chevronOpen : ''}`}
+                        size={16}
+                        aria-hidden="true"
+                      />
+                      <span className={styles.categoryIconWrapper} aria-hidden="true">
+                        <Folder size={18} />
+                      </span>
+                      <span className={styles.categoryTitleGroup}>
                         <span className={styles.categoryTitle}>{tipo.nombre}</span>
+                        {tipo.descuentoGeneral !== null && (
+                          <DescuentoEtiqueta descuento={tipo.descuentoGeneral} mostrarCero />
+                        )}
                         <span className={styles.subCountBadge}>
                           {tipoSubtipos.length === 1
                             ? '1 subcategoría'
                             : `${tipoSubtipos.length} subcategorías`}
                         </span>
-                      </div>
-                    )}
-                  </div>
+                      </span>
+                    </button>
+                  )}
 
                   <div className={styles.categoryHeaderRight}>
-                    {/* Botón para abrir formulario de subcategoría */}
-                    <button
-                      type="button"
-                      className={styles.addSubBtn}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        // Abrir acordeón si estaba cerrado
-                        if (!isExpanded) toggleTipoExpanded(tipo.id);
-                        setAddingSubtipoForTipoId(tipo.id);
-                        setNewSubtipoNombre('');
-                      }}
-                      title={`Agregar subcategoría a ${tipo.nombre}`}
-                      aria-label={`Agregar subcategoría a ${tipo.nombre}`}
-                    >
-                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                        <line x1="12" y1="5" x2="12" y2="19" />
-                        <line x1="5" y1="12" x2="19" y2="12" />
-                      </svg>
-                      <span>Subcategoría</span>
-                    </button>
-
                     {/* Botón editar categoría */}
                     <button
                       type="button"
                       className={styles.btnIcon}
-                      onClick={(e) => empezarEdicionTipo(tipo, e)}
+                      onClick={() => empezarEdicionTipo(tipo)}
                       disabled={editandoTipoId === tipo.id}
                       title={`Editar categoría "${tipo.nombre}"`}
                       aria-label={`Editar categoría ${tipo.nombre}`}
@@ -437,7 +399,7 @@ export default function CategoriasConfiguracion() {
                     <button
                       type="button"
                       className={styles.btnDangerIcon}
-                      onClick={(e) => handleDeleteTipo(tipo.id, tipo.nombre, e)}
+                      onClick={() => handleDeleteTipo(tipo.id, tipo.nombre)}
                       disabled={isDeletingThis}
                       title={`Eliminar categoría "${tipo.nombre}"`}
                       aria-label={`Eliminar categoría ${tipo.nombre}`}
@@ -445,19 +407,7 @@ export default function CategoriasConfiguracion() {
                       {isDeletingThis ? (
                         <span className={styles.spinner} style={{ width: 14, height: 14, borderWidth: 2 }} />
                       ) : (
-                        <svg
-                          width="16"
-                          height="16"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        >
-                          <polyline points="3 6 5 6 21 6" />
-                          <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                        </svg>
+                        <Trash2 size={16} aria-hidden="true" />
                       )}
                     </button>
                   </div>
@@ -466,19 +416,17 @@ export default function CategoriasConfiguracion() {
                 {/* Panel de subcategorías desplegado */}
                 {isExpanded && (
                   <div className={styles.subcategoriesPanel}>
-                    <div className={styles.descuentoBloque}>
-                      <span className={styles.descuentoTitulo}>Descuentos de la categoría</span>
-                      <DescuentoEditor
-                        destino="tipos"
-                        id={tipo.id}
-                        nombre={tipo.nombre}
-                        descuentoGeneral={tipo.descuentoGeneral}
-                        descuentosSucursal={tipo.descuentosSucursal}
-                        textoSinDescuento="que no tenga descuento"
-                        sucursales={sucursales}
-                        onChanged={recargar}
-                      />
-                    </div>
+                    <DescuentoEditor
+                      destino="tipos"
+                      id={tipo.id}
+                      nombre={tipo.nombre}
+                      descuentoGeneral={tipo.descuentoGeneral}
+                      descuentosSucursal={tipo.descuentosSucursal}
+                      textoSinDescuento="que no tenga descuento"
+                      sucursales={sucursales}
+                      onChanged={recargar}
+                    />
+                    <h3 className={`${styles.subcategoriesHeading} ${descuentoStyles.sectionTitle}`}>Subcategorías</h3>
 
                     {tipoSubtipos.length === 0 ? (
                       <div className={styles.emptySubs}>No hay subcategorías en esta categoría.</div>
@@ -487,84 +435,73 @@ export default function CategoriasConfiguracion() {
                         {tipoSubtipos.map((subtipo) => {
                           const isDeletingSub = deletingSubtipoId === subtipo.id;
                           const descuentoAbierto = expandedSubtipos.has(subtipo.id);
-                          const tieneDescuento =
-                            subtipo.descuentoGeneral !== null || subtipo.descuentosSucursal.length > 0;
                           return (
                             <div key={subtipo.id} className={styles.subcategoryBlock}>
-                            <div className={styles.subcategoryRow}>
-                              <div className={styles.subLeft}>
-                                <span className={styles.subBullet} />
+                              <div className={styles.subcategoryRow}>
                                 {editandoSubtipoId === subtipo.id ? (
                                   formularioNombre(subtipo.nombre, 'Nombre de la subcategoría')
                                 ) : (
-                                  <span className={styles.subName}>{subtipo.nombre}</span>
-                                )}
-                                {tieneDescuento && (
-                                  <span className={styles.descuentoBadge}>
-                                    {subtipo.descuentoGeneral !== null
-                                      ? `${subtipo.descuentoGeneral}%`
-                                      : 'por sucursal'}
-                                  </span>
-                                )}
-                              </div>
-                              <button
-                                type="button"
-                                className={styles.btnDescuento}
-                                onClick={() => toggleSubtipoExpanded(subtipo.id)}
-                                aria-expanded={descuentoAbierto}
-                              >
-                                {descuentoAbierto ? 'Ocultar descuentos' : 'Descuentos'}
-                              </button>
-                              <button
-                                type="button"
-                                className={styles.btnIcon}
-                                onClick={() => empezarEdicionSubtipo(subtipo)}
-                                disabled={editandoSubtipoId === subtipo.id}
-                                title={`Editar subcategoría "${subtipo.nombre}"`}
-                                aria-label={`Editar subcategoría ${subtipo.nombre}`}
-                              >
-                                <Pencil size={14} />
-                              </button>
-                              <button
-                                type="button"
-                                className={styles.btnDangerIcon}
-                                onClick={(e) => handleDeleteSubtipo(subtipo.id, subtipo.nombre, e)}
-                                disabled={isDeletingSub}
-                                title={`Eliminar subcategoría "${subtipo.nombre}"`}
-                                aria-label={`Eliminar subcategoría ${subtipo.nombre}`}
-                              >
-                                {isDeletingSub ? (
-                                  <span className={styles.spinner} style={{ width: 12, height: 12, borderWidth: 2 }} />
-                                ) : (
-                                  <svg
-                                    width="14"
-                                    height="14"
-                                    viewBox="0 0 24 24"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    strokeWidth="2"
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
+                                  <button
+                                    type="button"
+                                    className={styles.subLeft}
+                                    onClick={() => toggleSubtipoExpanded(subtipo.id)}
+                                    aria-expanded={descuentoAbierto}
                                   >
-                                    <polyline points="3 6 5 6 21 6" />
-                                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                                  </svg>
+                                    <ChevronRight
+                                      className={`${styles.chevronIcon} ${descuentoAbierto ? styles.chevronOpen : ''}`}
+                                      size={16}
+                                      aria-hidden="true"
+                                    />
+                                    <span className={styles.subName}>{subtipo.nombre}</span>
+                                    {subtipo.descuentoGeneral !== null ? (
+                                      <DescuentoEtiqueta descuento={subtipo.descuentoGeneral} mostrarCero />
+                                    ) : subtipo.descuentosSucursal.length > 0 && (
+                                      <span className={styles.subCountBadge}>Descuentos por sucursal</span>
+                                    )}
+                                  </button>
                                 )}
-                              </button>
-                            </div>
+                                <div className={styles.categoryHeaderRight}>
+                                  <button
+                                    type="button"
+                                    className={styles.btnIcon}
+                                    onClick={() => empezarEdicionSubtipo(subtipo)}
+                                    disabled={editandoSubtipoId === subtipo.id}
+                                    title={`Editar subcategoría "${subtipo.nombre}"`}
+                                    aria-label={`Editar subcategoría ${subtipo.nombre}`}
+                                  >
+                                    <Pencil size={14} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className={styles.btnDangerIcon}
+                                    onClick={() => handleDeleteSubtipo(subtipo.id, subtipo.nombre)}
+                                    disabled={isDeletingSub}
+                                    title={`Eliminar subcategoría "${subtipo.nombre}"`}
+                                    aria-label={`Eliminar subcategoría ${subtipo.nombre}`}
+                                  >
+                                    {isDeletingSub ? (
+                                      <span className={styles.spinner} style={{ width: 12, height: 12, borderWidth: 2 }} />
+                                    ) : (
+                                      <Trash2 size={14} aria-hidden="true" />
+                                    )}
+                                  </button>
+                                </div>
+                              </div>
 
-                            {descuentoAbierto && (
-                              <DescuentoEditor
-                                destino="subtipos"
-                                id={subtipo.id}
-                                nombre={subtipo.nombre}
-                                descuentoGeneral={subtipo.descuentoGeneral}
-                                descuentosSucursal={subtipo.descuentosSucursal}
-                                textoSinDescuento="que herede el de la categoría"
-                                sucursales={sucursales}
-                                onChanged={recargar}
-                              />
-                            )}
+                              {descuentoAbierto && (
+                                <div className={styles.subcategoryPanel}>
+                                  <DescuentoEditor
+                                    destino="subtipos"
+                                    id={subtipo.id}
+                                    nombre={subtipo.nombre}
+                                    descuentoGeneral={subtipo.descuentoGeneral}
+                                    descuentosSucursal={subtipo.descuentosSucursal}
+                                    textoSinDescuento="que herede el de la categoría"
+                                    sucursales={sucursales}
+                                    onChanged={recargar}
+                                  />
+                                </div>
+                              )}
                             </div>
                           );
                         })}
@@ -614,7 +551,20 @@ export default function CategoriasConfiguracion() {
                           Cancelar
                         </button>
                       </form>
-                    ) : null}
+                    ) : (
+                      <button
+                        type="button"
+                        className={descuentoStyles.btnAgregar}
+                        onClick={() => {
+                          setAddingSubtipoForTipoId(tipo.id);
+                          setNewSubtipoNombre('');
+                        }}
+                        aria-label={`Agregar subcategoría a ${tipo.nombre}`}
+                      >
+                        <Plus size={14} aria-hidden="true" />
+                        Agregar subcategoría
+                      </button>
+                    )}
                   </div>
                 )}
               </div>

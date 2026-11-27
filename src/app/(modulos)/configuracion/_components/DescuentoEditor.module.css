@@ -2,13 +2,36 @@
   display: flex;
   flex-direction: column;
   gap: 1rem;
-  padding: 0.9rem 1rem;
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
-  background: var(--color-bg);
 }
 
-.generalRow,
+.generalRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  flex-wrap: wrap;
+}
+
+.descripcionGeneral {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.sectionTitle {
+  display: block;
+  color: var(--color-text);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.accionesGeneral {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
 .excepciones {
   display: flex;
   flex-direction: column;
@@ -72,104 +95,119 @@
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  align-self: flex-start;
+  justify-content: center;
+  width: 100%;
   border: 1px dashed var(--color-border-strong);
   background: none;
   border-radius: 6px;
-  padding: 0.35rem 0.7rem;
-  color: var(--color-primary);
+  padding: 0.55rem 0.7rem;
+  color: var(--color-text-muted);
   font-size: 0.8rem;
   font-weight: 500;
   cursor: pointer;
   transition: border-color 0.15s ease, background-color 0.15s ease;
 }
 
-.btnAgregar:hover {
-  border-color: var(--color-primary);
-  background: var(--color-primary-soft);
+.btnAgregar:hover:not(:disabled) {
+  background: var(--color-bg);
+}
+
+.listaSucursales {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.filaSucursal,
+.filaEdicion {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  min-width: 0;
 }
 
 .filaSucursal {
-  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0.35rem 0;
+}
+
+.filaSucursal:not(:last-child) {
+  border-bottom: 1px solid var(--color-border);
+}
+
+.nombreSucursal {
+  flex: 1 1 8rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 0.875rem;
+  color: var(--color-text);
+}
+
+.filaEdicion {
+  width: 100%;
   align-items: flex-end;
-  gap: 0.5rem;
-  flex-wrap: wrap;
 }
 
-.filaSucursal > :first-child {
-  min-width: 190px;
+.filaEdicion > :first-child {
+  flex: 1 1 12rem;
+  max-width: 100%;
 }
 
+.btnEditarFila,
 .btnQuitarFila {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 2rem;
   height: 2rem;
-  border: 1px solid var(--color-border);
+  border: none;
   border-radius: 6px;
-  background: var(--color-bg-elevated);
+  background: transparent;
   color: var(--color-text-muted);
   cursor: pointer;
-  transition: color 0.15s ease, border-color 0.15s ease;
+  transition: color 0.15s ease;
+  flex-shrink: 0;
+}
+
+.btnEditarFila:hover:not(:disabled) {
+  color: var(--color-primary);
 }
 
 .btnQuitarFila:hover:not(:disabled) {
   color: var(--color-danger);
-  border-color: var(--color-danger);
 }
 
-.btnQuitarFila:disabled {
+.btnEditarFila:disabled,
+.btnQuitarFila:disabled,
+.btnAgregar:disabled,
+.btnAplicar:disabled,
+.btnCancelar:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
 
-.acciones {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 0.75rem;
-  padding-top: 0.75rem;
-  border-top: 1px solid var(--color-border);
-}
-
-.btnSave {
+.btnAplicar,
+.btnCancelar {
   height: 2.25rem;
-  padding: 0 0.9rem;
-  border: none;
+  padding: 0 0.7rem;
+  border: 1px solid var(--color-border);
   border-radius: 6px;
+  background: var(--color-bg-elevated);
+  color: var(--color-text-muted);
+  font-family: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.btnAplicar {
+  border-color: var(--color-primary);
   background: var(--color-primary);
-  color: #fff;
-  font-size: 0.8rem;
+  color: var(--color-primary-contrast);
   font-weight: 600;
-  cursor: pointer;
-  transition: opacity 0.15s ease;
 }
 
-.btnSave:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.btnSave:hover:not(:disabled) {
-  opacity: 0.9;
-}
-
-.btnLink {
-  border: none;
-  background: none;
-  color: var(--color-primary);
-  font-size: 0.8rem;
-  font-weight: 500;
-  cursor: pointer;
-  padding: 0;
-}
-
-.btnLink:hover:not(:disabled) {
-  text-decoration: underline;
-}
-
-.btnLink:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+.btnAplicar:hover:not(:disabled) {
+  border-color: var(--color-primary-hover);
+  background: var(--color-primary-hover);
 }

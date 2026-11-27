@@ -1,13 +1,13 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { useId, useState } from 'react';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
 import Combobox from '../../../../components/ui/Combobox/Combobox';
-import BotonConMotivo, { SIN_CAMBIOS } from '../../../../components/ui/Button/BotonConMotivo';
 import MarcaObligatoria from '../../../../components/ui/MarcaObligatoria/MarcaObligatoria';
 import { DescuentoSucursal } from '../../../../lib/types/Tipo';
 import { clasificacionClient } from '../../../../lib/api/clasificacion.client';
 import { useToast } from '../../../../context/ToastContext';
+import DescuentoEtiqueta from './DescuentoEtiqueta';
 import styles from './DescuentoEditor.module.css';
 
 interface DescuentoEditorProps {
@@ -16,35 +16,21 @@ interface DescuentoEditorProps {
   nombre: string;
   descuentoGeneral: number | null;
   descuentosSucursal: DescuentoSucursal[];
-  /** Qué pasa si se deja vacío (ej. "no tener descuento", "heredar el de la categoría"). */
   textoSinDescuento: string;
-  /** Sucursales activas de la empresa (no solo las asignadas al usuario). */
   sucursales: { id: string; nombre: string }[];
   onChanged: () => Promise<void>;
 }
 
-/**
- * Fila en edición. `id` es el de la base cuando el descuento ya estaba guardado,
- * y queda undefined mientras la fila solo existe en pantalla.
- */
-interface FilaSucursal {
-  id?: string;
+interface EdicionSucursal {
+  original?: DescuentoSucursal;
   sucursalId: string;
-  sucursalNombre: string;
   porcentaje: string;
+  faltaQuitarOriginal?: boolean;
 }
 
-function aFilas(descuentos: DescuentoSucursal[]): FilaSucursal[] {
-  return descuentos.map((d) => ({
-    id: d.id,
-    sucursalId: d.sucursalId,
-    sucursalNombre: d.sucursalNombre,
-    porcentaje: String(d.porcentaje),
-  }));
-}
-
-function textoGeneral(valor: number | null): string {
-  return valor === null ? '' : String(valor);
+function porcentajeValido(texto: string) {
+  const numero = Number(texto);
+  return texto.trim() !== '' && Number.isFinite(numero) && numero >= 0 && numero <= 100;
 }
 
 export default function DescuentoEditor({
@@ -58,223 +44,235 @@ export default function DescuentoEditor({
   onChanged,
 }: DescuentoEditorProps) {
   const { showSuccess, showError } = useToast();
-
-  const [generalDraft, setGeneralDraft] = useState(textoGeneral(descuentoGeneral));
-  const [filas, setFilas] = useState<FilaSucursal[]>(aFilas(descuentosSucursal));
+  const generalId = useId();
+  const ayudaGeneralId = useId();
+  const [generalDraft, setGeneralDraft] = useState<string | null>(null);
+  const [edicion, setEdicion] = useState<EdicionSucursal | null>(null);
   const [guardando, setGuardando] = useState(false);
 
-  // Al recargar la clasificación desde el servidor, la vista vuelve a partir
-  // de lo persistido (así el "Guardar" deja el editor en un estado limpio).
-  useEffect(() => {
-    setGeneralDraft(textoGeneral(descuentoGeneral));
-    setFilas(aFilas(descuentosSucursal));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [descuentoGeneral, JSON.stringify(descuentosSucursal)]);
+  const sucursalesUsadas = new Set(descuentosSucursal.map((fila) => fila.sucursalId));
+  const quedanSucursales = sucursales.some((sucursal) => !sucursalesUsadas.has(sucursal.id));
+  const accionesBloqueadas = guardando || generalDraft !== null || edicion !== null;
 
-  const sucursalesUsadas = new Set(filas.map((f) => f.sucursalId).filter(Boolean));
-  const quedanSucursales = sucursales.some((s) => !sucursalesUsadas.has(s.id));
-
-  const opcionesPara = (filaActual: FilaSucursal) =>
-    sucursales
-      .filter((s) => !sucursalesUsadas.has(s.id) || s.id === filaActual.sucursalId)
-      .map((s) => ({ value: s.id, label: s.nombre }));
-
-  const agregarFila = () => {
-    setFilas((prev) => [...prev, { sucursalId: '', sucursalNombre: '', porcentaje: '' }]);
-  };
-
-  const actualizarFila = (indice: number, cambios: Partial<FilaSucursal>) => {
-    setFilas((prev) => prev.map((f, i) => (i === indice ? { ...f, ...cambios } : f)));
-  };
-
-  const quitarFila = (indice: number) => {
-    setFilas((prev) => prev.filter((_, i) => i !== indice));
-  };
-
-  const porcentajeValido = (texto: string) => {
-    const n = Number(texto);
-    return texto.trim() !== '' && Number.isFinite(n) && n >= 0 && n <= 100;
-  };
-
-  // Comparamos contra lo persistido para saber si hay algo para guardar.
-  const original = JSON.stringify(
-    aFilas(descuentosSucursal).map((f) => ({ s: f.sucursalId, p: f.porcentaje }))
-  );
-  const actual = JSON.stringify(filas.map((f) => ({ s: f.sucursalId, p: f.porcentaje })));
-  const hayCambios =
-    generalDraft.trim() !== textoGeneral(descuentoGeneral) || original !== actual;
-
-  const guardar = async () => {
-    const textoGen = generalDraft.trim();
-    const valorGeneral = textoGen === '' ? null : Number(textoGen);
-    if (valorGeneral !== null && !porcentajeValido(textoGen)) {
-      showError('El descuento debe ser un porcentaje entre 0 y 100.');
-      return;
-    }
-
-    if (filas.some((f) => !f.sucursalId)) {
-      showError('Elegí una sucursal en cada fila, o quitá las que no uses.');
-      return;
-    }
-    if (filas.some((f) => !porcentajeValido(f.porcentaje))) {
-      showError('Cada descuento por sucursal debe ser un porcentaje entre 0 y 100.');
-      return;
-    }
-
+  const persistir = async (guardar: () => Promise<void>, mensaje: string, alGuardar?: () => void) => {
     setGuardando(true);
     try {
-      // Lo eliminado es lo que estaba guardado y ya no figura en pantalla.
-      const idsEnPantalla = new Set(filas.map((f) => f.id).filter(Boolean));
-      const eliminados = descuentosSucursal.filter((d) => !idsEnPantalla.has(d.id));
-
-      for (const d of eliminados) {
-        await clasificacionClient.eliminarDescuentoSucursal(d.id);
-      }
-
-      if (textoGen !== textoGeneral(descuentoGeneral)) {
-        await clasificacionClient.setDescuentoGeneral(destino, id, valorGeneral);
-      }
-
-      // El endpoint hace upsert, así que sirve tanto para altas como para cambios.
-      for (const f of filas) {
-        const previo = descuentosSucursal.find((d) => d.id === f.id);
-        if (!previo || String(previo.porcentaje) !== f.porcentaje || previo.sucursalId !== f.sucursalId) {
-          await clasificacionClient.setDescuentoSucursal(
-            destino,
-            id,
-            f.sucursalId,
-            Number(f.porcentaje)
-          );
-        }
-      }
-
+      await guardar();
       await onChanged();
-      showSuccess(`Descuentos de "${nombre}" guardados.`);
+      alGuardar?.();
+      showSuccess(mensaje);
     } catch (err) {
       showError(err instanceof Error ? err.message : 'No se pudieron guardar los descuentos.');
+      await onChanged();
     } finally {
       setGuardando(false);
     }
   };
 
-  const descartar = () => {
-    setGeneralDraft(textoGeneral(descuentoGeneral));
-    setFilas(aFilas(descuentosSucursal));
+  const aplicarGeneral = (evt: React.FormEvent<HTMLFormElement>) => {
+    evt.preventDefault();
+    if (guardando || generalDraft === null || (generalDraft !== '' && !porcentajeValido(generalDraft))) return;
+    const porcentaje = Number(generalDraft);
+    const valor = porcentaje === 0 ? null : porcentaje;
+    if (valor === descuentoGeneral) {
+      setGeneralDraft(null);
+      return;
+    }
+    return persistir(
+      () => clasificacionClient.setDescuentoGeneral(destino, id, valor),
+      `Descuento general de "${nombre}" actualizado.`,
+      () => setGeneralDraft(null),
+    );
   };
 
-  return (
-    <div className={styles.editor}>
-      <div className={styles.generalRow}>
+  const quitarSucursal = (fila: DescuentoSucursal) => persistir(
+    () => clasificacionClient.eliminarDescuentoSucursal(fila.id),
+    `Descuento de "${fila.sucursalNombre}" quitado de "${nombre}".`,
+    () => setEdicion(null),
+  );
+
+  const aplicarSucursal = (draft: EdicionSucursal) => {
+    const original = draft.original;
+    const porcentaje = Number(draft.porcentaje);
+    if (porcentaje === 0) {
+      if (original) return quitarSucursal(original);
+      setEdicion(null);
+      return;
+    }
+    return persistir(async () => {
+      if (!draft.faltaQuitarOriginal) {
+        await clasificacionClient.setDescuentoSucursal(destino, id, draft.sucursalId, porcentaje);
+      }
+      if (original && original.sucursalId !== draft.sucursalId) {
+        // Si falla la baja, el siguiente intento solo tiene que quitar el descuento de origen.
+        setEdicion({ ...draft, faltaQuitarOriginal: true });
+        if (descuentosSucursal.some((fila) => fila.id === original.id)) {
+          await clasificacionClient.eliminarDescuentoSucursal(original.id);
+        }
+      }
+    }, `Descuento por sucursal de "${nombre}" guardado.`, () => setEdicion(null));
+  };
+
+  const renderEdicion = (draft: EdicionSucursal) => {
+    const opciones = sucursales
+      .filter((sucursal) => !sucursalesUsadas.has(sucursal.id) || sucursal.id === draft.original?.sucursalId
+        || (draft.faltaQuitarOriginal && sucursal.id === draft.sucursalId))
+      .map((sucursal) => ({ value: sucursal.id, label: sucursal.nombre }));
+    const original = draft.original;
+    if (original && !opciones.some((opcion) => opcion.value === original.sucursalId)) {
+      opciones.push({ value: original.sucursalId, label: original.sucursalNombre });
+    }
+
+    return (
+      <div className={styles.filaEdicion}>
+        <Combobox
+          label="Sucursal"
+          required
+          options={opciones}
+          value={draft.sucursalId}
+          onChange={(sucursalId) => setEdicion({ ...draft, sucursalId })}
+          placeholder="Seleccionar sucursal"
+          disabled={guardando || draft.faltaQuitarOriginal}
+        />
         <label className={styles.label}>
-          Descuento en todas las sucursales
-          <div className={styles.percentInput}>
+          <span>Descuento<MarcaObligatoria /></span>
+          <span className={styles.percentInput}>
             <input
               type="number"
               min="0"
               max="100"
               step="0.01"
-              value={generalDraft}
-              onChange={(e) => setGeneralDraft(e.target.value)}
-              placeholder="—"
-              disabled={guardando}
+              value={draft.porcentaje}
+              onChange={(e) => setEdicion({ ...draft, porcentaje: e.target.value })}
+              placeholder="0"
+              aria-required="true"
+              disabled={guardando || draft.faltaQuitarOriginal}
             />
-            <span className={styles.percentSign}>%</span>
-          </div>
+            <span className={styles.percentSign} aria-hidden="true">%</span>
+          </span>
         </label>
-        <p className={styles.hint}>Dejalo vacío para {textoSinDescuento}.</p>
+        <button
+          type="button"
+          className={styles.btnAplicar}
+          onClick={() => aplicarSucursal(draft)}
+          disabled={guardando || !opciones.some((opcion) => opcion.value === draft.sucursalId)
+            || !porcentajeValido(draft.porcentaje)}
+        >
+          {draft.faltaQuitarOriginal && !guardando ? 'Reintentar' : 'Aplicar'}
+        </button>
+        <button type="button" className={styles.btnCancelar} onClick={() => setEdicion(null)} disabled={guardando}>
+          Cancelar
+        </button>
+      </div>
+    );
+  };
+
+  return (
+    <div className={styles.editor}>
+      <div className={styles.generalRow}>
+        <div className={styles.descripcionGeneral}>
+          <span id={generalId} className={styles.sectionTitle}>
+            Descuento general de la {destino === 'tipos' ? 'categoría' : 'subcategoría'}
+          </span>
+          <p className={styles.hint}>Se aplica cuando no hay un descuento específico para la sucursal.</p>
+          {generalDraft !== null && (
+            <p id={ayudaGeneralId} className={styles.hint}>Dejalo vacío para {textoSinDescuento}.</p>
+          )}
+        </div>
+        {generalDraft === null ? (
+          <div className={styles.accionesGeneral}>
+            <DescuentoEtiqueta descuento={descuentoGeneral} mostrarCero />
+            <button
+              type="button"
+              className={styles.btnEditarFila}
+              onClick={() => setGeneralDraft(descuentoGeneral === null ? '' : String(descuentoGeneral))}
+              aria-label={`Editar descuento general de ${nombre}`}
+              disabled={accionesBloqueadas}
+            >
+              <Pencil size={15} aria-hidden="true" />
+            </button>
+          </div>
+        ) : (
+          <form className={styles.accionesGeneral} onSubmit={aplicarGeneral}>
+            <div className={styles.percentInput}>
+              <input
+                aria-labelledby={generalId}
+                aria-describedby={ayudaGeneralId}
+                type="number"
+                min="0"
+                max="100"
+                step="0.01"
+                value={generalDraft}
+                onChange={(e) => setGeneralDraft(e.target.value)}
+                placeholder="—"
+                autoFocus
+                disabled={guardando}
+              />
+              <span className={styles.percentSign} aria-hidden="true">%</span>
+            </div>
+            <button type="submit" className={styles.btnAplicar} disabled={guardando}>
+              Aplicar
+            </button>
+            <button type="button" className={styles.btnCancelar} onClick={() => setGeneralDraft(null)} disabled={guardando}>
+              Cancelar
+            </button>
+          </form>
+        )}
       </div>
 
       <div className={styles.excepciones}>
-        <span className={styles.label}>Descuento por sucursal</span>
-
-        {filas.length === 0 && (
-          <p className={styles.hint}>
-            Sin descuentos por sucursal: todas usan el descuento de arriba.
-          </p>
+        <span className={styles.sectionTitle}>Descuento por sucursal</span>
+        {descuentosSucursal.length === 0 && !edicion && (
+          <p className={styles.hint}>No hay descuentos por sucursal.</p>
         )}
-
-        {filas.map((fila, i) => (
-          <div key={fila.id ?? `nueva-${i}`} className={styles.filaSucursal}>
-            <Combobox
-              label="Sucursal"
-              required
-              options={opcionesPara(fila)}
-              value={fila.sucursalId}
-              onChange={(val) =>
-                actualizarFila(i, {
-                  sucursalId: val,
-                  sucursalNombre: sucursales.find((s) => s.id === val)?.nombre ?? '',
-                })
-              }
-              placeholder="Seleccionar sucursal"
-              disabled={guardando}
-            />
-            <label className={styles.label}>
-              <span>Descuento<MarcaObligatoria /></span>
-              <span className={styles.percentInput}>
-                <input
-                  type="number"
-                  min="0"
-                  max="100"
-                  step="0.01"
-                  value={fila.porcentaje}
-                  onChange={(e) => actualizarFila(i, { porcentaje: e.target.value })}
-                  placeholder="0"
-                  aria-required="true"
-                  disabled={guardando}
-                />
-                <span className={styles.percentSign} aria-hidden="true">%</span>
-              </span>
-            </label>
-            <button
-              type="button"
-              className={styles.btnQuitarFila}
-              onClick={() => quitarFila(i)}
-              aria-label={
-                fila.sucursalNombre ? `Quitar descuento de ${fila.sucursalNombre}` : 'Quitar fila'
-              }
-              disabled={guardando}
-            >
-              <Trash2 size={14} />
-            </button>
-          </div>
-        ))}
-
-        {/* Siempre debajo de lo cargado, para poder encadenar varias. */}
+        {descuentosSucursal.length > 0 && (
+          <ul className={styles.listaSucursales}>
+            {descuentosSucursal.map((fila) => (
+              <li key={fila.sucursalId} className={styles.filaSucursal}>
+                {edicion?.original?.id === fila.id ? renderEdicion(edicion) : (
+                  <>
+                    <span className={styles.nombreSucursal}>{fila.sucursalNombre}</span>
+                    <DescuentoEtiqueta descuento={fila.porcentaje} mostrarCero />
+                    <button
+                      type="button"
+                      className={styles.btnEditarFila}
+                      onClick={() => setEdicion({
+                        original: fila,
+                        sucursalId: fila.sucursalId,
+                        porcentaje: String(fila.porcentaje),
+                      })}
+                      aria-label={`Editar descuento de ${fila.sucursalNombre}`}
+                      disabled={accionesBloqueadas}
+                    >
+                      <Pencil size={15} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.btnQuitarFila}
+                      onClick={() => quitarSucursal(fila)}
+                      aria-label={`Quitar descuento de ${fila.sucursalNombre}`}
+                      disabled={accionesBloqueadas}
+                    >
+                      <Trash2 size={15} aria-hidden="true" />
+                    </button>
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        {edicion && !descuentosSucursal.some((fila) => fila.id === edicion.original?.id) && renderEdicion(edicion)}
         {quedanSucursales && (
           <button
             type="button"
             className={styles.btnAgregar}
-            onClick={agregarFila}
-            disabled={guardando}
+            onClick={() => setEdicion({ sucursalId: '', porcentaje: '' })}
+            disabled={accionesBloqueadas}
           >
             <Plus size={14} aria-hidden="true" />
             Agregar sucursal
           </button>
         )}
-      </div>
-
-      <div className={styles.acciones}>
-        {hayCambios && (
-          <button
-            type="button"
-            className={styles.btnLink}
-            onClick={descartar}
-            disabled={guardando}
-          >
-            Descartar cambios
-          </button>
-        )}
-        <BotonConMotivo
-          nativo
-          type="button"
-          className={styles.btnSave}
-          onClick={guardar}
-          disabled={guardando}
-          motivo={!hayCambios ? SIN_CAMBIOS : undefined}
-        >
-          {guardando ? 'Guardando...' : 'Guardar'}
-        </BotonConMotivo>
       </div>
     </div>
   );
