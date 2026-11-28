@@ -9,9 +9,10 @@ interface ModalProps {
   children: ReactNode;
   footer?: ReactNode;
   size?: 'default' | 'wide';
+  className?: string;
 }
 
-export default function Modal({ title, onClose, children, footer, size = 'default' }: ModalProps) {
+export default function Modal({ title, onClose, children, footer, size = 'default', className }: ModalProps) {
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key === 'Escape') onClose();
@@ -23,7 +24,7 @@ export default function Modal({ title, onClose, children, footer, size = 'defaul
   return (
     <div className={styles.overlay} onMouseDown={onClose}>
       <div
-        className={`${styles.modal} ${size === 'wide' ? styles.wide : ''}`}
+        className={[styles.modal, size === 'wide' ? styles.wide : '', className ?? ''].filter(Boolean).join(' ')}
         role="dialog"
         aria-modal="true"
         aria-label={title}

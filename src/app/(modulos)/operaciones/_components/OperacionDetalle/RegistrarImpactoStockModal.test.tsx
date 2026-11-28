@@ -37,6 +37,20 @@ const operacionPendiente: OperacionDetalle = {
 };
 
 describe('RegistrarImpactoStockModal', () => {
+  it('carga por defecto el valor pendiente en cada línea', () => {
+    render(
+      <RegistrarImpactoStockModal
+        operacion={operacionPendiente}
+        onClose={vi.fn()}
+        onRegistered={vi.fn()}
+      />
+    );
+
+    const input = screen.getByRole('spinbutton', { name: 'Cantidad a impactar de Cámara' });
+    expect(input).toHaveValue(2);
+    expect(screen.getByRole('button', { name: 'Registrar ingreso' })).toBeEnabled();
+  });
+
   it('bloquea el envío si se intenta registrar más unidades que las pendientes', () => {
     render(
       <RegistrarImpactoStockModal

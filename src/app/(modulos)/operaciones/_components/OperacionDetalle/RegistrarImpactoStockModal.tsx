@@ -28,7 +28,9 @@ export default function RegistrarImpactoStockModal({
     () => operacion.items.filter((item) => (item.cantidadPendienteStock ?? 0) > 0),
     [operacion.items]
   );
-  const [cantidades, setCantidades] = useState<Record<string, string>>({});
+  const [cantidades, setCantidades] = useState<Record<string, string>>(() =>
+    Object.fromEntries(pendientes.map((item) => [item.id, String(item.cantidadPendienteStock ?? 0)]))
+  );
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const totalAImpactar = pendientes.reduce((total, item) => total + (Number(cantidades[item.id]) || 0), 0);
@@ -97,6 +99,7 @@ export default function RegistrarImpactoStockModal({
       title={`Registrar ${accion} de stock`}
       onClose={onClose}
       size="wide"
+      className={styles.modal}
       footer={
         <>
           <Button type="button" variant="secondary" onClick={onClose} disabled={submitting}>Cancelar</Button>
@@ -126,7 +129,7 @@ export default function RegistrarImpactoStockModal({
                 <th>Impactado</th>
                 <th>Pendiente</th>
                 <th>Última modificación</th>
-                <th>Cantidad a impactar ahora<MarcaObligatoria /></th>
+                <th>A impactar<MarcaObligatoria /></th>
               </tr>
             </thead>
             <tbody>
