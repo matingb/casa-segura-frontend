@@ -180,9 +180,6 @@ export default function ListaPreciosCatalogo() {
       render: (item) => {
         const precio = precios.get(item.id);
         if (!precio || !(precio.descuentoTotalPorcentaje > 0)) return <span className={styles.sinDescuento}>0%</span>;
-        // Segunda línea: los porcentajes que se aplican ("3% / 7%": producto,
-        // categoría, PDV, región), con el nombre de cada uno en el tooltip; o,
-        // si se topeó, el aviso de precio mínimo.
         const ajustado = precio.noAlcanzaMargen && Number(precio.precioListaArs) > 0;
         const aportes = ordenarAportes(precio.descuentosAportes);
         const segunda = ajustado ? (

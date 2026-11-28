@@ -23,6 +23,7 @@ export function useOperacionDetalle(operacionId: string): UseOperacionDetalleRes
       setOperacion(data);
     } catch (err) {
       console.error('[useOperacionDetalle] Error cargando detalle de operación:', err);
+      setOperacion(null);
       setError(err instanceof Error ? err.message : 'Error al cargar la operación');
     } finally {
       setIsLoading(false);

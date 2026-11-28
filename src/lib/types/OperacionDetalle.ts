@@ -50,6 +50,9 @@ export interface OperacionDetalle {
   numeroFactura?: string;
   numeroRemito?: string;
   proveedorNombre?: string;
+  clienteId?: string;
+  clienteNombre?: string;
+  clienteRazonSocial?: string;
   sucursalDestinoNombre?: string;
   costoFlete?: number;
   movimientoTipo?: string;

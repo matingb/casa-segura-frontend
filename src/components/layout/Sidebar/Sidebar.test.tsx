@@ -19,6 +19,9 @@ describe('Sidebar', () => {
     expect(screen.getByRole('link', { name: /clientes/i })).toHaveAttribute('href', '/clientes');
     expect(screen.getByRole('link', { name: /stock por sucursal/i })).toHaveAttribute('href', '/stock');
     expect(screen.getByRole('link', { name: /lista de precios/i })).toHaveAttribute('href', '/lista-precios');
+    expect(screen.getByRole('link', { name: /operaciones/i })).toHaveAttribute('href', '/operaciones');
+    expect(screen.getByRole('link', { name: /pedidos de reposición/i })).toHaveAttribute('href', '/pedidos-reposicion');
+    expect(screen.getByRole('link', { name: /cuentas financieras/i })).toHaveAttribute('href', '/cuentas-financieras');
     expect(screen.getByRole('link', { name: /configuración/i })).toHaveAttribute('href', '/configuracion');
     expect(screen.getByRole('link', { name: /casasegura/i })).toHaveAttribute('href', '/productos');
   });

@@ -60,6 +60,18 @@ export default function VentaForm() {
 
   // Si hay sucursales disponibles, se selecciona la primera por defecto.
   const sucursalId = sucursalElegida || (sucursales.length > 0 ? sucursales[0].id : '');
+  const clientesSucursal = useMemo(() => {
+    if (!sucursalId) return [];
+    return clientes.filter(
+      (c) => !c.sucursales || c.sucursales.length === 0 || c.sucursales.some((s) => s.id === sucursalId)
+    );
+  }, [clientes, sucursalId]);
+
+  useEffect(() => {
+    if (clienteId && clientes.length > 0 && !clientesSucursal.some((c) => c.id === clienteId)) {
+      setClienteId('');
+    }
+  }, [clienteId, clientes.length, clientesSucursal]);
   const { datos: cotizacion, recargar: recargarCotizacion, cargando: cargandoCotizacion } = useCotizacionSucursal(sucursalId);
   const cotizacionCambio = versionCatalogo !== undefined && cotizacion != null && versionCatalogo !== cotizacion.cotizacion_version;
 
@@ -269,6 +281,7 @@ export default function VentaForm() {
       items,
       cuentas: registrarFinanzasAhora ? aCuentasInput(pago) : [],
       venta: {
+        clienteId: clienteId || undefined,
         numeroComprobante: numeroComprobante.trim() || undefined,
         subtotalArs: subtotal,
         descuentoArs: descuento > 0 ? descuento : undefined,
@@ -332,7 +345,7 @@ export default function VentaForm() {
               onChange={(e) => setClienteId(e.target.value)}
             >
               <option value="">Consumidor Final (Sin cliente)</option>
-              {clientes.map((c) => (
+              {clientesSucursal.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.razonSocial ? `${c.razonSocial} (${c.nombre})` : c.nombre}
                   {c.descuentoPorcentaje ? ` [${c.descuentoPorcentaje}% desc.]` : ''}

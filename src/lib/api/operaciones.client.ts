@@ -65,6 +65,7 @@ export function mapOperacionCrearInputToApiBody(input: OperacionCrearInput): Rec
         ...base,
         items: input.items.map(mapItemInputToApi),
         venta: {
+          cliente_id: input.venta.clienteId ?? null,
           numero_comprobante: input.venta.numeroComprobante ?? null,
           subtotal_ars: input.venta.subtotalArs ?? null,
           subtotal_usd: input.venta.subtotalUsd ?? null,
@@ -189,6 +190,9 @@ export function mapApiOperacionDetalleToOperacionDetalle(raw: any): OperacionDet
     numeroFactura: raw.compra_numero_factura ?? undefined,
     numeroRemito: raw.compra_numero_remito ?? undefined,
     proveedorNombre: raw.proveedor_nombre ?? undefined,
+    clienteId: raw.cliente_id ?? undefined,
+    clienteNombre: raw.cliente_nombre ?? undefined,
+    clienteRazonSocial: raw.cliente_razon_social ?? undefined,
     sucursalDestinoNombre: raw.sucursal_destino_nombre ?? undefined,
     costoFlete: raw.traslado_costo_flete_ars ? Number(raw.traslado_costo_flete_ars) : undefined,
     movimientoTipo: raw.movimiento_tipo ?? undefined,
@@ -209,7 +213,7 @@ export const operacionesClient = {
     const queryString = searchParams.toString() ? `?${searchParams.toString()}` : '';
 
     const res = await apiFetch(`/api/operaciones${queryString}`);
-    if (!res.ok) throw new Error('Error al cargar operaciones');
+    if (!res.ok) return errorCatalogo(res, 'Error al cargar operaciones');
 
     const json = await res.json();
     if (json.status === 'success' && Array.isArray(json.data)) {
@@ -220,7 +224,7 @@ export const operacionesClient = {
 
   obtenerPorId: async (id: string): Promise<OperacionDetalle | null> => {
     const res = await apiFetch(`/api/operaciones/${id}`);
-    if (!res.ok) return null;
+    if (!res.ok) return errorCatalogo(res, 'Error al cargar la operación');
 
     const json = await res.json();
     if (json.status === 'success' && json.data) {
@@ -242,7 +246,7 @@ export const operacionesClient = {
     if (params.tipoId) searchParams.set('tipoId', params.tipoId);
 
     const res = await apiFetch(`/api/operaciones?${searchParams}`);
-    if (!res.ok) throw new Error('Error al cargar operaciones');
+    if (!res.ok) return errorCatalogo(res, 'Error al cargar operaciones');
 
     const json = await res.json();
     return {
@@ -275,7 +279,7 @@ export const operacionesClient = {
     }
 
     const res = await apiFetch(`/api/operaciones?${searchParams}`);
-    if (!res.ok) throw new Error('Error al cargar operaciones');
+    if (!res.ok) return errorCatalogo(res, 'Error al cargar operaciones');
 
     const json = await res.json();
     return {
@@ -288,7 +292,7 @@ export const operacionesClient = {
 
   obtenerValoresUnicos: async (campo: string): Promise<string[]> => {
     const res = await apiFetch(`/api/operaciones/valores-unicos?campo=${encodeURIComponent(campo)}`);
-    if (!res.ok) throw new Error('Error al cargar valores únicos');
+    if (!res.ok) return errorCatalogo(res, 'Error al cargar valores únicos');
     const json = await res.json();
     return Array.isArray(json.data) ? json.data : [];
   },
@@ -308,10 +312,7 @@ export const operacionesClient = {
 
   cancelar: async (id: string): Promise<OperacionDetalle> => {
     const res = await apiFetch(`/api/operaciones/${id}/cancelar`, { method: 'POST' });
-    if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.message ?? 'No se pudo cancelar la operación');
-    }
+    if (!res.ok) return errorCatalogo(res, 'No se pudo cancelar la operación');
     const json = await res.json();
     return mapApiOperacionDetalleToOperacionDetalle(json.data);
   },
@@ -339,10 +340,7 @@ export const operacionesClient = {
         })),
       }),
     });
-    if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.message ?? 'No se pudo registrar el pago/cobro.');
-    }
+    if (!res.ok) return errorCatalogo(res, 'No se pudo registrar el pago/cobro.');
     const json = await res.json();
     return mapApiOperacionDetalleToOperacionDetalle(json.data);
   },
@@ -361,20 +359,14 @@ export const operacionesClient = {
         })),
       }),
     });
-    if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.message ?? 'No se pudo registrar el impacto de stock.');
-    }
+    if (!res.ok) return errorCatalogo(res, 'No se pudo registrar el impacto de stock.');
     const json = await res.json();
     return mapApiOperacionDetalleToOperacionDetalle(json.data);
   },
 
   eliminarPago: async (id: string, pagoId: string): Promise<OperacionDetalle> => {
     const res = await apiFetch(`/api/operaciones/${id}/pagos/${pagoId}`, { method: 'DELETE' });
-    if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.message ?? 'No se pudo eliminar el pago/cobro.');
-    }
+    if (!res.ok) return errorCatalogo(res, 'No se pudo eliminar el pago/cobro.');
     const json = await res.json();
     return mapApiOperacionDetalleToOperacionDetalle(json.data);
   },

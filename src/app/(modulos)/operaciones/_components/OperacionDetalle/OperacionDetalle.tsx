@@ -290,10 +290,21 @@ export default function OperacionDetalle({ operacionId }: OperacionDetalleProps)
         </div>
       </div>
 
-      {/* Extra context if present (Proveedor, Factura, Destino, Movimiento) */}
-      {(operacion.proveedorNombre || operacion.numeroFactura || operacion.sucursalDestinoNombre || operacion.movimientoDescripcion) && (
+      {(operacion.tipoNombre === 'Venta' || operacion.clienteNombre || operacion.proveedorNombre || operacion.numeroFactura || operacion.sucursalDestinoNombre || operacion.movimientoDescripcion) && (
         <Card title="Información adicional">
           <div className={styles.extraDetails}>
+            {operacion.tipoNombre === 'Venta' && (
+              <div className={styles.detailItem}>
+                <span className={styles.detailLabel}>Cliente</span>
+                <span className={styles.detailValue}>
+                  {operacion.clienteNombre
+                    ? (operacion.clienteRazonSocial
+                        ? `${operacion.clienteRazonSocial} (${operacion.clienteNombre})`
+                        : operacion.clienteNombre)
+                    : 'Consumidor Final'}
+                </span>
+              </div>
+            )}
             {operacion.proveedorNombre && (
               <div className={styles.detailItem}>
                 <span className={styles.detailLabel}>Proveedor</span>

@@ -1,5 +1,6 @@
 import { PedidoReposicion, PedidoReposicionCrearInput } from '../types/PedidoReposicion';
 import { apiFetch } from '../apiFetch';
+import { errorCatalogo } from './cotizacion.client';
 
 export function mapApiToPedidoReposicion(raw: any): PedidoReposicion {
   return {
@@ -22,7 +23,7 @@ export function mapApiToPedidoReposicion(raw: any): PedidoReposicion {
 export const pedidoReposicionClient = {
   obtenerTodos: async (): Promise<PedidoReposicion[]> => {
     const res = await apiFetch('/api/pedidos-reposicion');
-    if (!res.ok) throw new Error('Error al cargar pedidos de reposición');
+    if (!res.ok) return errorCatalogo(res, 'Error al cargar pedidos de reposición');
     const json = await res.json();
     if (json.status === 'success' && Array.isArray(json.data)) {
       return json.data.map(mapApiToPedidoReposicion);
@@ -41,7 +42,7 @@ export const pedidoReposicionClient = {
     if (params.sucursalId) searchParams.set('sucursalId', params.sucursalId);
 
     const res = await apiFetch(`/api/pedidos-reposicion?${searchParams}`);
-    if (!res.ok) throw new Error('Error al cargar pedidos de reposición');
+    if (!res.ok) return errorCatalogo(res, 'Error al cargar pedidos de reposición');
 
     const json = await res.json();
     return {
@@ -72,7 +73,7 @@ export const pedidoReposicionClient = {
     }
 
     const res = await apiFetch(`/api/pedidos-reposicion?${searchParams}`);
-    if (!res.ok) throw new Error('Error al cargar pedidos de reposición');
+    if (!res.ok) return errorCatalogo(res, 'Error al cargar pedidos de reposición');
 
     const json = await res.json();
     return {
@@ -85,7 +86,7 @@ export const pedidoReposicionClient = {
 
   obtenerValoresUnicos: async (campo: string): Promise<string[]> => {
     const res = await apiFetch(`/api/pedidos-reposicion/valores-unicos?campo=${encodeURIComponent(campo)}`);
-    if (!res.ok) throw new Error('Error al cargar valores únicos');
+    if (!res.ok) return errorCatalogo(res, 'Error al cargar valores únicos');
     const json = await res.json();
     return Array.isArray(json.data) ? json.data : [];
   },
@@ -100,10 +101,7 @@ export const pedidoReposicionClient = {
         cantidad: input.cantidad,
       }),
     });
-    if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.message ?? 'Error al crear el pedido de reposición');
-    }
+    if (!res.ok) return errorCatalogo(res, 'Error al crear el pedido de reposición');
     const json = await res.json();
     return mapApiToPedidoReposicion(json.data);
   },

@@ -59,6 +59,7 @@ export type OperacionCrearInput =
       items: OperacionItemInput[];
       cuentas: OperacionCuentaInput[];
       venta: {
+        clienteId?: string;
         numeroComprobante?: string;
         subtotalArs?: number;
         subtotalUsd?: number;

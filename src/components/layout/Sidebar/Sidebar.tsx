@@ -10,10 +10,9 @@ import {
   Warehouse,
   Tag,
   Settings,
-  // Fuera del alcance de la próxima release (ocultos del menú, las rutas siguen existiendo):
-  // ArrowLeftRight,
-  // Landmark,
-  // Truck,
+  ArrowLeftRight,
+  Landmark,
+  Truck,
 } from 'lucide-react';
 import { appVersion } from '../../../lib/appVersion';
 import styles from './Sidebar.module.css';
@@ -24,15 +23,14 @@ interface NavItem {
   icon: React.ComponentType<{ size?: number; className?: string }>;
 }
 
-// Fuera del alcance de la próxima release (ocultos del menú, las rutas siguen existiendo):
-// { label: 'Operaciones', href: '/operaciones', icon: ArrowLeftRight }
-// { label: 'Cuentas financieras', href: '/cuentas-financieras', icon: Landmark }
-// { label: 'Pedidos de reposición', href: '/pedidos-reposicion', icon: Truck }
 const navItems: NavItem[] = [
   { label: 'Clientes', href: '/clientes', icon: Users },
   { label: 'Productos', href: '/productos', icon: Package },
   { label: 'Stock por sucursal', href: '/stock', icon: Warehouse },
   { label: 'Lista de precios', href: '/lista-precios', icon: Tag },
+  { label: 'Operaciones', href: '/operaciones', icon: ArrowLeftRight },
+  { label: 'Pedidos de reposición', href: '/pedidos-reposicion', icon: Truck },
+  { label: 'Cuentas financieras', href: '/cuentas-financieras', icon: Landmark },
 ];
 
 export default function Sidebar() {
