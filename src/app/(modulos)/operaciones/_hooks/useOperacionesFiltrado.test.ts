@@ -264,4 +264,33 @@ describe('useOperacionesFiltrado', () => {
     expect(result.current.operaciones).toHaveLength(1);
     expect(result.current.operaciones[0].usuarioNombre).toBe('Juan Perez');
   });
+
+  it('debería filtrar por estado_financiero y estado_stock enviando ambos al backend', async () => {
+    const { result } = renderHook(() => useOperacionesFiltrado());
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    await act(async () => {
+      result.current.onFilterChange('estado_financiero', 'PENDIENTE');
+      await Promise.resolve();
+    });
+
+    expect(operacionesClient.obtenerPaginadoConTotal).toHaveBeenLastCalledWith(
+      expect.objectContaining({ filtros: { estado_financiero: 'PENDIENTE' }, page: 1 })
+    );
+
+    await act(async () => {
+      result.current.onFilterChange('estado_stock', 'PARCIAL');
+      await Promise.resolve();
+    });
+
+    expect(operacionesClient.obtenerPaginadoConTotal).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        filtros: { estado_financiero: 'PENDIENTE', estado_stock: 'PARCIAL' },
+        page: 1,
+      })
+    );
+  });
 });

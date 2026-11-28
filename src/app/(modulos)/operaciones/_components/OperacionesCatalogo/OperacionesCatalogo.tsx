@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { Eye, Plus } from 'lucide-react';
+import { ArrowLeftRight, BadgeDollarSign, CircleDot, Eye, Plus, ShoppingCart, Truck } from 'lucide-react';
 import Card from '../../../../../components/ui/Card/Card';
 import Button from '../../../../../components/ui/Button/Button';
 import IconButton from '../../../../../components/ui/IconButton/IconButton';
@@ -16,12 +16,28 @@ import { formatFecha, formatMonto } from '../../../../../lib/utils/formatters';
 import NuevaOperacionModal from '../NuevaOperacionModal/NuevaOperacionModal';
 import styles from './OperacionesCatalogo.module.css';
 
-function getTipoVariant(tipoNombre: string): 'success' | 'danger' | 'warning' | 'neutral' {
-  const lower = tipoNombre.toLowerCase();
-  if (lower.includes('venta') || lower.includes('ingreso')) return 'success';
-  if (lower.includes('egreso') || lower.includes('gasto') || lower.includes('devolucion') || lower.includes('devolución')) return 'danger';
-  if (lower.includes('ajuste') || lower.includes('transferencia')) return 'warning';
-  return 'neutral';
+const TIPO_ICON_CONFIG = {
+  compra: { Icon: ShoppingCart, className: styles.tipoCompra },
+  venta: { Icon: BadgeDollarSign, className: styles.tipoVenta },
+  traslado: { Icon: Truck, className: styles.tipoTraslado },
+  movimiento: { Icon: ArrowLeftRight, className: styles.tipoMovimiento },
+} as const;
+
+function renderTipoIcon(tipoNombre: string) {
+  const label = tipoNombre || 'Sin tipo';
+  const config = TIPO_ICON_CONFIG[label.toLowerCase() as keyof typeof TIPO_ICON_CONFIG];
+  const Icon = config?.Icon ?? CircleDot;
+
+  return (
+    <span
+      className={`${styles.tipoIcon} ${config?.className ?? styles.tipoDefault}`}
+      title={label}
+      aria-label={label}
+      role="img"
+    >
+      <Icon size={16} aria-hidden="true" />
+    </span>
+  );
 }
 
 function estadoFinancieroLabel(estado: Operacion['estadoFinanciero'], tipo: string): string {
@@ -70,6 +86,25 @@ export default function OperacionesCatalogo() {
   const filterFields: FilterField[] = [
     { key: 'tipo', label: 'Tipo', options: tipoOptions },
     { key: 'sucursal', label: 'Sucursal' },
+    {
+      key: 'estado_financiero',
+      label: 'Estado financiero',
+      options: [
+        { value: 'PENDIENTE', label: 'Pendiente' },
+        { value: 'PARCIAL', label: 'Parcial' },
+        { value: 'SALDADA', label: 'Saldada' },
+        { value: 'SOBREPAGADA', label: 'Sobrepagada' },
+      ],
+    },
+    {
+      key: 'estado_stock',
+      label: 'Estado de stock',
+      options: [
+        { value: 'PENDIENTE', label: 'Pendiente' },
+        { value: 'PARCIAL', label: 'Parcial' },
+        { value: 'COMPLETO', label: 'Completo' },
+      ],
+    },
     { key: 'estado', label: 'Estado', options: [
       { value: 'activas', label: 'Activas' },
       { value: 'canceladas', label: 'Canceladas' },
@@ -79,20 +114,21 @@ export default function OperacionesCatalogo() {
 
   const columns: TableColumn<Operacion>[] = [
     {
-      key: 'fecha',
-      header: 'Fecha',
-      render: (op) => <span className={styles.fechaCell}>{formatFecha(op.fecha)}</span>,
-      sortable: true,
-    },
-    {
       key: 'tipo',
       header: 'Tipo',
       render: (op) => (
         <div className={styles.tipoCell}>
-          <Badge variant={getTipoVariant(op.tipoNombre)}>{op.tipoNombre || '—'}</Badge>
+          {renderTipoIcon(op.tipoNombre)}
           {op.cancelledAt && <Badge variant="danger">Cancelada</Badge>}
         </div>
       ),
+      sortable: true,
+      width: '1%',
+    },
+    {
+      key: 'fecha',
+      header: 'Fecha',
+      render: (op) => <span className={styles.fechaCell}>{formatFecha(op.fecha)}</span>,
       sortable: true,
     },
     {

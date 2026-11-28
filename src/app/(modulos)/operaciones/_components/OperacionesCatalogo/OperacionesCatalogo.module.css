@@ -4,6 +4,10 @@
   gap: 1.25rem;
 }
 
+.wrapper :global(th:first-child) {
+  padding-left: 0;
+}
+
 /* ── Summary cards ────────────────────────────────────────── */
 .summaryRow {
   display: flex;
@@ -79,10 +83,35 @@
 }
 
 .tipoCell {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
-  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.tipoIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tipoCompra {
+  color: var(--color-primary);
+}
+
+.tipoVenta {
+  color: var(--color-success);
+}
+
+.tipoTraslado {
+  color: var(--color-warning, #b45309);
+}
+
+.tipoMovimiento {
+  color: var(--color-text);
+}
+
+.tipoDefault {
+  color: var(--color-text-muted);
 }
 
 .montoPositivo {
