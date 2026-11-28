@@ -5,6 +5,7 @@ import Input from '../../../../../components/ui/Input/Input';
 import Select from '../../../../../components/ui/Select/Select';
 import { useSucursales } from '../../../../../context/SucursalContext';
 import { proveedorClient, Proveedor } from '../../../../../lib/api/proveedor.client';
+import { pedidoReposicionClient } from '../../../../../lib/api/pedido-reposicion.client';
 import { OperacionItemInput } from '../../../../../lib/types/OperacionCrear';
 import { useOperacionCrear } from '../../_hooks/useOperacionCrear';
 import ItemsEditor, { importeItem } from './ItemsEditor';
@@ -14,7 +15,12 @@ import OperacionFormLayout from './OperacionFormLayout';
 import { aCuentasInput, calcularPago, validarPago, FilaPago, ModoPagoElegido } from './pago';
 import styles from './OperacionFormLayout.module.css';
 
-export default function CompraForm() {
+interface CompraFormProps {
+  pedidoId?: string;
+  itemIds?: string[];
+}
+
+export default function CompraForm({ pedidoId, itemIds }: CompraFormProps) {
   const { sucursales } = useSucursales();
   const { submitting, error, crear } = useOperacionCrear();
 
@@ -30,12 +36,56 @@ export default function CompraForm() {
   const [filasPago, setFilasPago] = useState<FilaPago[]>([]);
   const [tasas, setTasas] = useState<Map<string, number>>(new Map());
   const [errores, setErrores] = useState<Record<string, string>>({});
+  const [pedidoInfoError, setPedidoInfoError] = useState<string | null>(null);
 
   const handleTasasChange = useCallback((t: Map<string, number>) => setTasas(t), []);
 
   useEffect(() => {
     proveedorClient.obtenerTodos().then(setProveedores).catch((err) => console.error(err));
   }, []);
+
+  useEffect(() => {
+    if (!pedidoId) return;
+    let vigente = true;
+    setPedidoInfoError(null);
+    pedidoReposicionClient
+      .obtenerPorId(pedidoId)
+      .then((pedido) => {
+        if (!vigente || !pedido) return;
+        setSucursalElegida(pedido.sucursalId);
+        if (pedido.proveedorId) setProveedorId(pedido.proveedorId);
+
+        const seleccionados = pedido.items.filter((it) => {
+          if (itemIds && itemIds.length > 0) {
+            return itemIds.includes(it.productoSucursalId) || itemIds.includes(it.id);
+          }
+          return (it.cantidadPendiente ?? it.cantidad) > 0;
+        });
+
+        if (seleccionados.length > 0) {
+          setItems(
+            seleccionados.map((it) => {
+              const cantidad = it.cantidadPendiente && it.cantidadPendiente > 0
+                ? it.cantidadPendiente
+                : it.cantidad;
+              return {
+                productoSucursalId: it.productoSucursalId,
+                cantidad,
+                cantidadImpactadaStock: cantidad,
+                costoUnitArs: it.costoReposicionArs ?? undefined,
+              };
+            })
+          );
+        }
+      })
+      .catch((err) => {
+        if (!vigente) return;
+        setPedidoInfoError(err instanceof Error ? err.message : 'No se pudo cargar el pedido de reposición.');
+      });
+    return () => {
+      vigente = false;
+    };
+  }, [pedidoId, itemIds]);
 
   // Si hay sucursales disponibles, se selecciona la primera por defecto.
   const sucursalId = sucursalElegida || (sucursales.length > 0 ? sucursales[0].id : '');
@@ -134,6 +184,7 @@ export default function CompraForm() {
       cuentas: registrarFinanzasAhora ? aCuentasInput(pago) : [],
       compra: {
         proveedorId,
+        pedidoReposicionId: pedidoId || undefined,
         numeroRemito: numeroRemito.trim() || undefined,
         numeroFactura: numeroFactura.trim() || undefined,
         subtotalArs: mercaderia,
@@ -145,7 +196,7 @@ export default function CompraForm() {
   return (
     <OperacionFormLayout
       titulo="Nueva compra"
-      error={error}
+      error={error ?? pedidoInfoError}
       total={totalOperacion}
       etiquetaTotal="Total a pagar"
       etiquetaAccion="Registrar compra"

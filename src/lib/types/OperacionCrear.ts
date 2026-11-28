@@ -39,6 +39,7 @@ export type OperacionCrearInput =
       cuentas: OperacionCuentaInput[];
       compra: {
         proveedorId: string;
+        pedidoReposicionId?: string;
         numeroRemito?: string;
         numeroFactura?: string;
         subtotalArs?: number;

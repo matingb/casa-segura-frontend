@@ -50,6 +50,7 @@ export function mapOperacionCrearInputToApiBody(input: OperacionCrearInput): Rec
         items: input.items.map(mapItemInputToApi),
         compra: {
           proveedor_id: input.compra.proveedorId,
+          pedido_reposicion_id: input.compra.pedidoReposicionId ?? null,
           numero_remito: input.compra.numeroRemito ?? null,
           numero_factura: input.compra.numeroFactura ?? null,
           subtotal_ars: input.compra.subtotalArs ?? null,

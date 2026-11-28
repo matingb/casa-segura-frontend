@@ -2,18 +2,24 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { Plus, Trash2 } from 'lucide-react';
 import Card from '../../../../components/ui/Card/Card';
 import Button from '../../../../components/ui/Button/Button';
+import IconButton from '../../../../components/ui/IconButton/IconButton';
 import Input from '../../../../components/ui/Input/Input';
 import Select from '../../../../components/ui/Select/Select';
 import Combobox from '../../../../components/ui/Combobox/Combobox';
 import { useSucursales } from '../../../../context/SucursalContext';
 import { stockClient } from '../../../../lib/api/stock.client';
-import { proveedorClient, Proveedor } from '../../../../lib/api/proveedor.client';
 import { pedidoReposicionClient } from '../../../../lib/api/pedido-reposicion.client';
 import { StockItem } from '../../../../lib/types/Stock';
 import { useToast } from '../../../../context/ToastContext';
 import styles from './PedidoReposicionForm.module.css';
+
+interface FilaPedidoItem {
+  productoSucursalId: string;
+  cantidad: string;
+}
 
 export default function PedidoReposicionForm() {
   const router = useRouter();
@@ -21,53 +27,85 @@ export default function PedidoReposicionForm() {
   const { sucursales } = useSucursales();
 
   const [sucursalId, setSucursalId] = useState('');
-  const [productoSucursalId, setProductoSucursalId] = useState('');
-  const [proveedorId, setProveedorId] = useState('');
-  const [cantidad, setCantidad] = useState('');
+  const [items, setItems] = useState<FilaPedidoItem[]>([{ productoSucursalId: '', cantidad: '1' }]);
 
   const [productos, setProductos] = useState<StockItem[]>([]);
-  const [proveedores, setProveedores] = useState<Proveedor[]>([]);
   const [loadingProductos, setLoadingProductos] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    proveedorClient.obtenerTodos().then(setProveedores).catch((err) => console.error(err));
-  }, []);
-
-  useEffect(() => {
     if (!sucursalId) {
       setProductos([]);
-      setProductoSucursalId('');
+      setItems([{ productoSucursalId: '', cantidad: '1' }]);
       return;
     }
     setLoadingProductos(true);
-    setProductoSucursalId('');
+    setItems([{ productoSucursalId: '', cantidad: '1' }]);
     stockClient
-      .obtenerPaginado({ limit: 200, offset: 0, sucursalId })
+      .obtenerPaginado({ limit: 200, offset: 0, sucursalId, operativo: true })
       .then((res) => setProductos(res.data))
       .catch((err) => console.error(err))
       .finally(() => setLoadingProductos(false));
   }, [sucursalId]);
 
+  const agregarFila = () => {
+    setItems((prev) => [...prev, { productoSucursalId: '', cantidad: '1' }]);
+  };
+
+  const quitarFila = (index: number) => {
+    setItems((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const actualizarFila = (index: number, patch: Partial<FilaPedidoItem>) => {
+    setItems((prev) => prev.map((row, i) => (i === index ? { ...row, ...patch } : row)));
+  };
+
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!productoSucursalId || !proveedorId || !cantidad || Number(cantidad) <= 0) return;
+    setError(null);
+
+    if (!sucursalId) {
+      setError('Seleccioná una sucursal.');
+      return;
+    }
+
+    const validos = items.filter((it) => it.productoSucursalId);
+    if (validos.length === 0) {
+      setError('Agregá al menos un producto al pedido.');
+      return;
+    }
+
+    const ids = validos.map((it) => it.productoSucursalId);
+    if (new Set(ids).size !== ids.length) {
+      setError('No podés repetir el mismo producto en un pedido.');
+      return;
+    }
+
+    for (const item of validos) {
+      const cantidad = Number(item.cantidad);
+      if (!Number.isInteger(cantidad) || cantidad <= 0) {
+        setError('Cada producto debe tener una cantidad entera mayor a 0.');
+        return;
+      }
+    }
 
     setSubmitting(true);
-    setError(null);
     try {
       await pedidoReposicionClient.crear({
-        productoSucursalId,
-        proveedorId,
-        cantidad: Number(cantidad),
+        sucursalId,
+        items: validos.map((it) => ({
+          productoSucursalId: it.productoSucursalId,
+          cantidad: Number(it.cantidad),
+        })),
       });
       showSuccess('Pedido de reposición creado correctamente.');
       router.push('/pedidos-reposicion');
     } catch (err) {
-      showError(err instanceof Error ? err.message : 'No se pudo crear el pedido de reposición. Intenta nuevamente.');
+      const msg = err instanceof Error ? err.message : 'No se pudo crear el pedido de reposición. Intenta nuevamente.';
+      showError(msg);
       console.error('Error al crear pedido de reposición:', err);
-      setError(err instanceof Error ? err.message : 'Error al crear el pedido');
+      setError(msg);
     } finally {
       setSubmitting(false);
     }
@@ -93,40 +131,66 @@ export default function PedidoReposicionForm() {
                 <option key={s.id} value={s.id}>{s.nombre}</option>
               ))}
             </Select>
+          </div>
 
-            <Combobox
-              label="Producto"
-              required
-              options={productoOptions}
-              value={productoSucursalId}
-              onChange={setProductoSucursalId}
-              placeholder={
-                !sucursalId
-                  ? 'Seleccioná una sucursal primero'
-                  : loadingProductos
-                  ? 'Cargando productos...'
-                  : 'Buscar producto...'
-              }
-              disabled={!sucursalId || loadingProductos}
-              loading={loadingProductos}
-            />
+          <div className={styles.itemsSection}>
+            <div className={styles.itemsHeader}>
+              <h2 className={styles.itemsTitle}>Productos solicitados</h2>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={agregarFila}
+                disabled={!sucursalId}
+              >
+                <Plus size={16} aria-hidden="true" /> Agregar producto
+              </Button>
+            </div>
 
-            <Select label="Proveedor" value={proveedorId} onChange={(e) => setProveedorId(e.target.value)} required>
-              <option value="">Seleccionar proveedor</option>
-              {proveedores.map((p) => (
-                <option key={p.id} value={p.id}>{p.nombre}</option>
+            <div className={styles.itemsList}>
+              {items.map((item, index) => (
+                <div key={index} className={styles.itemRow}>
+                  <div className={styles.itemProducto}>
+                    <Combobox
+                      label={index === 0 ? 'Producto' : undefined}
+                      required
+                      options={productoOptions}
+                      value={item.productoSucursalId}
+                      onChange={(val) => actualizarFila(index, { productoSucursalId: val })}
+                      placeholder={
+                        !sucursalId
+                          ? 'Seleccioná una sucursal primero'
+                          : loadingProductos
+                          ? 'Cargando productos...'
+                          : 'Buscar producto...'
+                      }
+                      disabled={!sucursalId || loadingProductos}
+                      loading={loadingProductos}
+                    />
+                  </div>
+
+                  <div className={styles.itemCantidad}>
+                    <Input
+                      label={index === 0 ? 'Cantidad' : undefined}
+                      type="number"
+                      min={1}
+                      step="1"
+                      value={item.cantidad}
+                      onChange={(e) => actualizarFila(index, { cantidad: e.target.value })}
+                      required
+                    />
+                  </div>
+
+                  <div className={styles.itemAccion}>
+                    <IconButton
+                      icon={<Trash2 size={16} />}
+                      label="Quitar producto"
+                      onClick={() => quitarFila(index)}
+                      disabled={items.length === 1}
+                    />
+                  </div>
+                </div>
               ))}
-            </Select>
-
-            <Input
-              label="Cantidad"
-              type="number"
-              min={1}
-              step="1"
-              value={cantidad}
-              onChange={(e) => setCantidad(e.target.value)}
-              required
-            />
+            </div>
           </div>
 
           <div className={styles.actions}>

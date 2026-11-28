@@ -2,13 +2,14 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { ArrowLeftRight, BadgeDollarSign, CircleDot, Eye, Plus, ShoppingCart, Truck } from 'lucide-react';
+import { ArrowLeftRight, BadgeDollarSign, Building2, CircleDot, Eye, Plus, ShoppingCart, Truck } from 'lucide-react';
 import Card from '../../../../../components/ui/Card/Card';
 import Button from '../../../../../components/ui/Button/Button';
 import IconButton from '../../../../../components/ui/IconButton/IconButton';
 import Badge from '../../../../../components/ui/Badge/Badge';
 import Table, { TableColumn } from '../../../../../components/ui/Table/Table';
 import FilterBar, { FilterField } from '../../../../../components/ui/FilterBar/FilterBar';
+import Combobox from '../../../../../components/ui/Combobox/Combobox';
 import Pagination from '../../../../../components/ui/Pagination/Pagination';
 import { Operacion } from '../../../../../lib/types/Operacion';
 import { useOperacionesFiltrado } from '../../_hooks/useOperacionesFiltrado';
@@ -85,7 +86,6 @@ export default function OperacionesCatalogo() {
 
   const filterFields: FilterField[] = [
     { key: 'tipo', label: 'Tipo', options: tipoOptions },
-    { key: 'sucursal', label: 'Sucursal' },
     {
       key: 'estado_financiero',
       label: 'Estado financiero',
@@ -213,7 +213,21 @@ export default function OperacionesCatalogo() {
             onFilterChange={onFilterChange}
             filterOptions={filterOptions}
             loading={filtersLoading}
-          />
+          >
+            <div className={styles.sucursalFilter}>
+              <Combobox
+                icon={<Building2 size={15} />}
+                options={[
+                  { value: '', label: 'Todas las sucursales' },
+                  ...(filterOptions.sucursal ?? []),
+                ]}
+                value={filters.sucursal ?? ''}
+                onChange={(value) => onFilterChange('sucursal', value)}
+                placeholder="Sucursal"
+                loading={filtersLoading}
+              />
+            </div>
+          </FilterBar>
         </div>
 
         <Table
