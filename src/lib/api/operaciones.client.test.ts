@@ -2,13 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { mapApiOperacionDetalleToOperacionDetalle, mapOperacionCrearInputToApiBody } from './operaciones.client';
 
 describe('operacionesClient CAS-48 mapping', () => {
-  it('envía el impacto inicial por línea, sin un interruptor global de stock', () => {
+  it('envía los productos de una compra sin asignar stock de sucursal', () => {
     const body = mapOperacionCrearInputToApiBody({
       tipo: 'compra',
-      sucursalId: 'sucursal-1',
       registrarFinanzasAhora: true,
       modoReparto: 'monto',
-      items: [{ productoSucursalId: 'stock-1', cantidad: 3, cantidadImpactadaStock: 0 }],
+      items: [{ productoSucursalId: '', productoId: 'producto-1', cantidad: 3 }],
       cuentas: [{ cuentaFinancieraId: 'cuenta-1', montoArs: 100 }],
       compra: { proveedorId: 'proveedor-1', totalArs: 100 },
     });
@@ -16,12 +15,32 @@ describe('operacionesClient CAS-48 mapping', () => {
     expect(body).toMatchObject({
       registrar_finanzas_ahora: true,
       items: [{
-        producto_sucursal_id: 'stock-1',
+        producto_id: 'producto-1',
         cantidad: 3,
-        cantidad_impactada_stock: 0,
       }],
     });
-    expect(body).not.toHaveProperty('impactar_stock_ahora');
+    expect(body).not.toHaveProperty('sucursal_id');
+    expect((body.items as object[])[0]).not.toHaveProperty('cantidad_impactada_stock');
+  });
+
+  it('envía las recepciones por sucursal junto con la compra', () => {
+    const body = mapOperacionCrearInputToApiBody({
+      tipo: 'compra',
+      items: [{ productoSucursalId: '', productoId: 'producto-1', cantidad: 5 }],
+      cuentas: [],
+      registrarFinanzasAhora: false,
+      compra: { proveedorId: 'prov-1' },
+      recepciones: [
+        { sucursalId: 'suc-1', items: [{ indiceItem: 0, cantidad: 3 }] },
+        { sucursalId: 'suc-2', items: [{ indiceItem: 0, cantidad: 2 }] },
+      ],
+    });
+
+    expect(body).not.toHaveProperty('sucursal_id');
+    expect(body.recepciones).toMatchObject([
+      { sucursal_id: 'suc-1', items: [{ indice_item: 0, cantidad: 3 }] },
+      { sucursal_id: 'suc-2', items: [{ indice_item: 0, cantidad: 2 }] },
+    ]);
   });
 
   it('deriva el progreso de stock por línea y conserva el estado físico', () => {

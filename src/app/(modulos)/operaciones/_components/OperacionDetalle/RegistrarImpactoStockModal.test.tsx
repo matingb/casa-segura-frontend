@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { operacionesClient } from '../../../../../lib/api/operaciones.client';
 import { OperacionDetalle } from '../../../../../lib/types/OperacionDetalle';
@@ -10,14 +10,22 @@ vi.mock('../../../../../lib/api/operaciones.client', () => ({
   },
 }));
 
+vi.mock('../../../../../context/SucursalContext', () => ({
+  useSucursales: () => ({ sucursales: [{ id: 'sucursal-1', nombre: 'Sucursal Centro' }] }),
+}));
+
+vi.mock('../../../../../lib/api/pedido-reposicion.client', () => ({
+  pedidoReposicionClient: { obtenerTodos: () => Promise.resolve([]) },
+}));
+
 const operacionPendiente: OperacionDetalle = {
   id: 'operacion-1',
   fecha: '2026-09-15T18:00:00.000Z',
   tipoId: 'tipo-compra',
   tipoNombre: 'Compra',
   usuarioNombre: 'Usuario',
-  sucursalId: 'sucursal-1',
-  sucursalNombre: 'Sucursal Centro',
+  sucursalId: '',
+  sucursalNombre: '',
   total: 0,
   items: [{
     id: 'detalle-1',
@@ -37,7 +45,7 @@ const operacionPendiente: OperacionDetalle = {
 };
 
 describe('RegistrarImpactoStockModal', () => {
-  it('carga por defecto el valor pendiente en cada línea', () => {
+  it('envía la cantidad pendiente a la sucursal elegida al recibir', async () => {
     render(
       <RegistrarImpactoStockModal
         operacion={operacionPendiente}
@@ -48,7 +56,17 @@ describe('RegistrarImpactoStockModal', () => {
 
     const input = screen.getByRole('spinbutton', { name: 'Cantidad a impactar de Cámara' });
     expect(input).toHaveValue(2);
-    expect(screen.getByRole('button', { name: 'Registrar ingreso' })).toBeEnabled();
+    const registrar = screen.getByRole('button', { name: 'Registrar ingreso' });
+    expect(registrar).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Sucursal de recepción'), { target: { value: 'sucursal-1' } });
+    expect(registrar).toBeEnabled();
+    fireEvent.click(registrar);
+    await waitFor(() => expect(operacionesClient.registrarImpactoStock).toHaveBeenCalledWith('operacion-1', {
+      solicitudId: expect.any(String),
+      sucursalId: 'sucursal-1',
+      items: [{ operacionDetalleId: 'detalle-1', cantidad: 2 }],
+    }));
+    vi.clearAllMocks();
   });
 
   it('bloquea el envío si se intenta registrar más unidades que las pendientes', () => {

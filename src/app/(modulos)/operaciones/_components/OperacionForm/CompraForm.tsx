@@ -6,10 +6,12 @@ import Select from '../../../../../components/ui/Select/Select';
 import { useSucursales } from '../../../../../context/SucursalContext';
 import { proveedorClient, Proveedor } from '../../../../../lib/api/proveedor.client';
 import { pedidoReposicionClient } from '../../../../../lib/api/pedido-reposicion.client';
-import { OperacionItemInput } from '../../../../../lib/types/OperacionCrear';
+import { CompraStockDestino, OperacionItemInput } from '../../../../../lib/types/OperacionCrear';
 import { useOperacionCrear } from '../../_hooks/useOperacionCrear';
 import ItemsEditor, { importeItem } from './ItemsEditor';
 import PagoEditor from './PagoEditor';
+import StockCompraEditor from './StockCompraEditor';
+import { ModoStockCompra, resolverStockCompra } from './stock-compra';
 import ResumenOperacion from './ResumenOperacion';
 import OperacionFormLayout from './OperacionFormLayout';
 import { aCuentasInput, calcularPago, validarPago, FilaPago, ModoPagoElegido } from './pago';
@@ -21,17 +23,19 @@ interface CompraFormProps {
 }
 
 export default function CompraForm({ pedidoId, itemIds }: CompraFormProps) {
-  const { sucursales } = useSucursales();
   const { submitting, error, crear } = useOperacionCrear();
+  const { sucursales, isLoading: cargandoSucursales, error: errorSucursales } = useSucursales();
 
   const [proveedores, setProveedores] = useState<Proveedor[]>([]);
-  const [sucursalElegida, setSucursalElegida] = useState('');
   const [proveedorId, setProveedorId] = useState('');
   const [numeroRemito, setNumeroRemito] = useState('');
   const [numeroFactura, setNumeroFactura] = useState('');
   const [items, setItems] = useState<OperacionItemInput[]>([
-    { productoSucursalId: '', cantidad: 1, cantidadImpactadaStock: 1 },
+    { productoSucursalId: '', productoId: '', cantidad: 1 },
   ]);
+  const [modoStock, setModoStock] = useState<ModoStockCompra>('pendiente');
+  const [sucursalUnica, setSucursalUnica] = useState('');
+  const [pedidoDestino, setPedidoDestino] = useState<{ id: string; sucursalId: string; productos: Set<string> }>();
   const [modoPago, setModoPago] = useState<ModoPagoElegido>('unica');
   const [filasPago, setFilasPago] = useState<FilaPago[]>([]);
   const [tasas, setTasas] = useState<Map<string, number>>(new Map());
@@ -47,12 +51,17 @@ export default function CompraForm({ pedidoId, itemIds }: CompraFormProps) {
   useEffect(() => {
     if (!pedidoId) return;
     let vigente = true;
-    setPedidoInfoError(null);
     pedidoReposicionClient
       .obtenerPorId(pedidoId)
       .then((pedido) => {
-        if (!vigente || !pedido) return;
-        setSucursalElegida(pedido.sucursalId);
+        if (!vigente) return;
+        if (!pedido) throw new Error('No se encontró el pedido de reposición.');
+        setPedidoInfoError(null);
+        setPedidoDestino(pedido.estado === 'pendiente' || pedido.estado === 'parcial' ? {
+          id: pedido.id,
+          sucursalId: pedido.sucursalId,
+          productos: new Set(pedido.items.map((item) => item.productoId)),
+        } : undefined);
         if (pedido.proveedorId) setProveedorId(pedido.proveedorId);
 
         const seleccionados = pedido.items.filter((it) => {
@@ -69,9 +78,10 @@ export default function CompraForm({ pedidoId, itemIds }: CompraFormProps) {
                 ? it.cantidadPendiente
                 : it.cantidad;
               return {
-                productoSucursalId: it.productoSucursalId,
+                productoSucursalId: '',
+                productoId: it.productoId,
+                productoNombre: it.productoNombre,
                 cantidad,
-                cantidadImpactadaStock: cantidad,
                 costoUnitArs: it.costoReposicionArs ?? undefined,
               };
             })
@@ -87,9 +97,6 @@ export default function CompraForm({ pedidoId, itemIds }: CompraFormProps) {
     };
   }, [pedidoId, itemIds]);
 
-  // Si hay sucursales disponibles, se selecciona la primera por defecto.
-  const sucursalId = sucursalElegida || (sucursales.length > 0 ? sucursales[0].id : '');
-
   const mercaderia = useMemo(
     () => items.reduce((sum, item) => sum + importeItem(item, 'compra'), 0),
     [items]
@@ -104,18 +111,8 @@ export default function CompraForm({ pedidoId, itemIds }: CompraFormProps) {
 
   // Sin un producto con importe cargado no hay monto que repartir entre cuentas.
   const hayProductos = items.some(
-    (item) => item.productoSucursalId && (item.cantidad || 0) > 0 && (item.costoUnitArs ?? 0) > 0
+    (item) => item.productoId && (item.cantidad || 0) > 0 && (item.costoUnitArs ?? 0) > 0
   );
-
-  const unidades = useMemo(
-    () =>
-      items
-        .filter((item) => Boolean(item.productoSucursalId))
-        .reduce((sum, item) => sum + (item.cantidadImpactadaStock ?? item.cantidad ?? 0), 0),
-    [items]
-  );
-
-  const sucursalNombre = sucursales.find((s) => s.id === sucursalId)?.nombre;
 
   /** Limpia el error de un campo apenas el usuario lo edita. */
   const limpiarError = useCallback((campo: string) => {
@@ -127,10 +124,16 @@ export default function CompraForm({ pedidoId, itemIds }: CompraFormProps) {
     });
   }, []);
 
+  const sucursalesActivas = sucursales.filter((sucursal) => sucursal.activo);
+
+  const cambiarDestinos = (indice: number, destinosStock: CompraStockDestino[]) => {
+    limpiarError('stock');
+    setItems((prev) => prev.map((item, i) => i === indice ? { ...item, destinosStock } : item));
+  };
+
   const validar = (): Record<string, string> => {
     const nuevos: Record<string, string> = {};
 
-    if (!sucursalId) nuevos.sucursalId = 'Elegí una sucursal.';
     if (!proveedorId) nuevos.proveedorId = 'Elegí un proveedor.';
     if (!numeroRemito.trim()) nuevos.numeroRemito = 'Ingresá el número de remito.';
 
@@ -138,13 +141,9 @@ export default function CompraForm({ pedidoId, itemIds }: CompraFormProps) {
       nuevos.items = 'Agregá al menos un producto.';
     } else {
       items.forEach((item, i) => {
-        if (!item.productoSucursalId) nuevos[`items.${i}.producto`] = 'Elegí un producto.';
-        if (!item.cantidad || item.cantidad <= 0) {
+        if (!item.productoId) nuevos[`items.${i}.producto`] = 'Elegí un producto.';
+        if (!Number.isInteger(item.cantidad) || item.cantidad <= 0) {
           nuevos[`items.${i}.cantidad`] = 'Tiene que ser mayor a 0.';
-        }
-        const cantidadImpactada = item.cantidadImpactadaStock ?? item.cantidad;
-        if (!Number.isInteger(cantidadImpactada) || cantidadImpactada < 0 || cantidadImpactada > item.cantidad) {
-          nuevos[`items.${i}.impactoStock`] = 'Debe ser un entero entre 0 y la cantidad.';
         }
         if (item.costoUnitArs === undefined || item.costoUnitArs <= 0) {
           nuevos[`items.${i}.unitario`] = 'Tiene que ser mayor a 0.';
@@ -169,22 +168,30 @@ export default function CompraForm({ pedidoId, itemIds }: CompraFormProps) {
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (submitting) return;
 
     // El botón siempre está habilitado: al tocarlo se muestra lo que falta.
     const nuevos = validar();
+    const stock = resolverStockCompra({
+      modo: modoStock,
+      sucursalUnica,
+      items,
+      sucursales: new Set(sucursalesActivas.map(({ id }) => id)),
+      pedido: pedidoDestino?.id === pedidoId ? pedidoDestino : undefined,
+    });
+    if (stock.error) nuevos.stock = stock.error;
     setErrores(nuevos);
     if (Object.keys(nuevos).length > 0) return;
 
     await crear({
       tipo: 'compra',
-      sucursalId,
+      recepciones: stock.recepciones,
       registrarFinanzasAhora,
       modoReparto: 'monto',
       items,
       cuentas: registrarFinanzasAhora ? aCuentasInput(pago) : [],
       compra: {
         proveedorId,
-        pedidoReposicionId: pedidoId || undefined,
         numeroRemito: numeroRemito.trim() || undefined,
         numeroFactura: numeroFactura.trim() || undefined,
         subtotalArs: mercaderia,
@@ -204,25 +211,6 @@ export default function CompraForm({ pedidoId, itemIds }: CompraFormProps) {
       onSubmit={handleSubmit}
       cabecera={
         <>
-          <div>
-            <Select
-              id="sucursal"
-              label="Sucursal"
-              aria-required="true"
-              value={sucursalId}
-              onChange={(e) => {
-                limpiarError('sucursalId');
-                setSucursalElegida(e.target.value);
-              }}
-            >
-              <option value="">Seleccionar sucursal</option>
-              {sucursales.map((s) => (
-                <option key={s.id} value={s.id}>{s.nombre}</option>
-              ))}
-            </Select>
-            {errores.sucursalId && <span className={styles.errorCampo}>{errores.sucursalId}</span>}
-          </div>
-
           <div>
             <Select
               label="Proveedor"
@@ -272,19 +260,41 @@ export default function CompraForm({ pedidoId, itemIds }: CompraFormProps) {
         />
       }
     >
+      {pedidoDestino?.id === pedidoId && pedidoDestino && (
+        <p>El pedido de reposición se actualizará al recibir sus productos en la sucursal que los solicitó.</p>
+      )}
       <div>
         <ItemsEditor
-          sucursalId={sucursalId}
           items={items}
-          onChange={setItems}
+          onChange={(nuevos) => {
+            limpiarError('stock');
+            setItems(nuevos);
+          }}
           modo="compra"
           errores={errores}
           onCampoEditado={limpiarError}
-          unidades={unidades}
-          sucursalNombre={sucursalNombre}
         />
         {errores.items && <span className={styles.errorCampo}>{errores.items}</span>}
       </div>
+
+      <StockCompraEditor
+        items={items}
+        sucursales={sucursalesActivas}
+        cargandoSucursales={cargandoSucursales}
+        errorSucursales={errorSucursales}
+        modo={modoStock}
+        sucursalUnica={sucursalUnica}
+        error={errores.stock}
+        onModoChange={(modo) => {
+          limpiarError('stock');
+          setModoStock(modo);
+        }}
+        onSucursalUnicaChange={(sucursalId) => {
+          limpiarError('stock');
+          setSucursalUnica(sucursalId);
+        }}
+        onDestinosChange={cambiarDestinos}
+      />
 
       <PagoEditor
         mercaderia={mercaderia}

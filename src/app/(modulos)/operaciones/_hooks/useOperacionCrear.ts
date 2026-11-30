@@ -29,7 +29,7 @@ export function useOperacionCrear(): UseOperacionCrearResult {
         showSuccess('Operación registrada correctamente.');
         router.push(`/operaciones/${operacion.id}`);
       } catch (err) {
-        if (err instanceof CatalogoApiError && err.code === 'COTIZACION_CAMBIO' && input.sucursalId) notificarCotizacionSucursal(input.sucursalId);
+        if (err instanceof CatalogoApiError && err.code === 'COTIZACION_CAMBIO' && input.tipo !== 'compra' && input.sucursalId) notificarCotizacionSucursal(input.sucursalId);
         showError(err instanceof Error ? err.message : 'No se pudo registrar la operación. Intenta nuevamente.');
         if (!(err instanceof CatalogoApiError)) console.error('[useOperacionCrear] Error creando operación:', err);
         setError(err instanceof Error ? err.message : 'Error al crear la operación');

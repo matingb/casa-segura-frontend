@@ -1,13 +1,12 @@
 'use client';
 
-import { Trash2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import Card from '../../../../../components/ui/Card/Card';
 import Button from '../../../../../components/ui/Button/Button';
 import Badge from '../../../../../components/ui/Badge/Badge';
 import Table, { TableColumn } from '../../../../../components/ui/Table/Table';
-import { OperacionCuentaDistribucion, OperacionItem } from '../../../../../lib/types/OperacionDetalle';
+import { CompraRecepcion, OperacionItem } from '../../../../../lib/types/OperacionDetalle';
 import { useOperacionDetalle } from '../../_hooks/useOperacionDetalle';
 import { operacionesClient } from '../../../../../lib/api/operaciones.client';
 import { useToast } from '../../../../../context/ToastContext';
@@ -59,8 +58,6 @@ export default function OperacionDetalle({ operacionId }: OperacionDetalleProps)
   const [showRegistrarPago, setShowRegistrarPago] = useState(false);
   const [showRegistrarImpactoStock, setShowRegistrarImpactoStock] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
-  const [pagoAEliminar, setPagoAEliminar] = useState<OperacionCuentaDistribucion | null>(null);
-  const [isDeletingPago, setIsDeletingPago] = useState(false);
   const esOperacionComercial = operacion?.tipoNombre === 'Compra' || operacion?.tipoNombre === 'Venta';
 
   const handleCancel = async () => {
@@ -68,7 +65,7 @@ export default function OperacionDetalle({ operacionId }: OperacionDetalleProps)
     try {
       setIsCancelling(true);
       await operacionesClient.cancelar(operacionId);
-      showSuccess('Operación cancelada correctamente. Se revirtieron sus movimientos.');
+      showSuccess('Operación cancelada correctamente.');
       router.push('/operaciones');
     } catch (err) {
       showError(err instanceof Error ? err.message : 'No se pudo cancelar la operación.');
@@ -89,21 +86,6 @@ export default function OperacionDetalle({ operacionId }: OperacionDetalleProps)
     showSuccess(operacion?.tipoNombre === 'Compra'
       ? 'Ingreso de stock registrado correctamente.'
       : 'Salida de stock registrada correctamente.');
-  };
-
-  const handleEliminarPago = async () => {
-    if (!pagoAEliminar || isDeletingPago) return;
-    try {
-      setIsDeletingPago(true);
-      await operacionesClient.eliminarPago(operacionId, pagoAEliminar.id);
-      await reload();
-      setPagoAEliminar(null);
-      showSuccess(operacion?.tipoNombre === 'Compra' ? 'Pago eliminado correctamente.' : 'Cobro eliminado correctamente.');
-    } catch (err) {
-      showError(err instanceof Error ? err.message : 'No se pudo eliminar el pago/cobro.');
-    } finally {
-      setIsDeletingPago(false);
-    }
   };
 
   const itemColumns: TableColumn<OperacionItem>[] = [
@@ -203,6 +185,16 @@ export default function OperacionDetalle({ operacionId }: OperacionDetalleProps)
     );
   }
 
+  const esCompra = operacion.tipoNombre === 'Compra';
+  const recepciones = operacion.recepciones ?? [];
+  const columnasRecepcion: TableColumn<CompraRecepcion>[] = [
+    { key: 'fecha', header: 'Fecha', render: (recepcion) => formatFecha(recepcion.fecha) },
+    { key: 'producto', header: 'Producto', render: (recepcion) => recepcion.productoNombre },
+    { key: 'sucursal', header: 'Sucursal', render: (recepcion) => recepcion.sucursalNombre },
+    { key: 'cantidad', header: 'Unidades', render: (recepcion) => recepcion.cantidad },
+    { key: 'usuario', header: 'Registró', render: (recepcion) => recepcion.historica
+      ? 'Registro histórico' : recepcion.usuarioNombre ?? '—' },
+  ];
   const puedeRegistrarPago = esOperacionComercial
     && !operacion.cancelledAt
     && operacion.estadoFinanciero !== 'SALDADA'
@@ -246,7 +238,7 @@ export default function OperacionDetalle({ operacionId }: OperacionDetalleProps)
               {operacion.tipoNombre === 'Compra' ? 'Registrar ingreso de stock' : 'Registrar salida de stock'}
             </Button>
           )}
-          {!operacion.cancelledAt && (
+          {!operacion.cancelledAt && !operacion.movimientosRegistrados && (
             <Button type="button" variant="danger" onClick={() => setShowCancelConfirmation(true)}>
               Cancelar operación
             </Button>
@@ -280,10 +272,12 @@ export default function OperacionDetalle({ operacionId }: OperacionDetalleProps)
           <span className={styles.summaryLabel}>Fecha</span>
           <span className={styles.summaryValue}>{formatFecha(operacion.fecha)}</span>
         </div>
-        <div className={styles.summaryCard}>
-          <span className={styles.summaryLabel}>Sucursal</span>
-          <span className={styles.summaryValue}>{operacion.sucursalNombre || '—'}</span>
-        </div>
+        {!esCompra && (
+          <div className={styles.summaryCard}>
+            <span className={styles.summaryLabel}>Sucursal</span>
+            <span className={styles.summaryValue}>{operacion.sucursalNombre || '—'}</span>
+          </div>
+        )}
         <div className={styles.summaryCard}>
           <span className={styles.summaryLabel}>Operador</span>
           <span className={styles.summaryValue}>{operacion.usuarioNombre || '—'}</span>
@@ -351,6 +345,17 @@ export default function OperacionDetalle({ operacionId }: OperacionDetalleProps)
         </Card>
       )}
 
+      {esCompra && (
+        <Card title="Recepciones de stock">
+          <Table
+            columns={columnasRecepcion}
+            data={recepciones}
+            getRowKey={(recepcion) => recepcion.id}
+            emptyMessage="Todavía no se recibió mercadería."
+          />
+        </Card>
+      )}
+
       {/* Cuentas bancarias / financieras involucradas */}
       {(operacion.cuentas.length > 0 || esOperacionComercial) && (
         <Card title={esOperacionComercial ? 'Historial de pagos y cobros' : 'Cuentas bancarias y financieras involucradas'}>
@@ -368,18 +373,6 @@ export default function OperacionDetalle({ operacionId }: OperacionDetalleProps)
                   <span className={styles.cuentaNombre}>{c.cuentaNombre}</span>
                   <div className={styles.cuentaAcciones}>
                     <span className={styles.porcentajeBadge}>{formatPorcentaje(c.porcentaje)}</span>
-                    {esOperacionComercial && !operacion.cancelledAt && (
-                      <Button
-                        type="button"
-                        variant="danger"
-                        className={styles.eliminarPagoButton}
-                        onClick={() => setPagoAEliminar(c)}
-                        aria-label={`Eliminar ${operacion.tipoNombre === 'Compra' ? 'pago' : 'cobro'} de ${formatMonto(c.monto)} en ${c.cuentaNombre}`}
-                      >
-                        <Trash2 size={15} aria-hidden="true" />
-                        Eliminar
-                      </Button>
-                    )}
                   </div>
                 </div>
                 <span className={styles.cuentaMonto}>{formatMonto(c.monto)}</span>
@@ -401,7 +394,7 @@ export default function OperacionDetalle({ operacionId }: OperacionDetalleProps)
       {showCancelConfirmation && (
         <ConfirmActionModal
           title="Cancelar operación"
-          description="La cancelación revertirá el stock y los saldos asociados usando los datos originales de la operación. Esta acción no puede deshacerse desde la interfaz."
+          description="Se cancelará esta operación. Solo se pueden cancelar operaciones sin movimientos de stock ni de finanzas."
           confirmLabel="Cancelar operación"
           isConfirming={isCancelling}
           onConfirm={handleCancel}
@@ -422,16 +415,7 @@ export default function OperacionDetalle({ operacionId }: OperacionDetalleProps)
           onRegistered={handleImpactoStockRegistrado}
         />
       )}
-      {pagoAEliminar && (
-        <ConfirmActionModal
-          title={`Eliminar ${operacion.tipoNombre === 'Compra' ? 'pago' : 'cobro'}`}
-          description={`Se eliminará ${formatMonto(pagoAEliminar.monto)} de ${pagoAEliminar.cuentaNombre}. Se revertirá el saldo de la cuenta y se recalculará el estado financiero de la operación.`}
-          confirmLabel={`Eliminar ${operacion.tipoNombre === 'Compra' ? 'pago' : 'cobro'}`}
-          isConfirming={isDeletingPago}
-          onConfirm={handleEliminarPago}
-          onClose={() => setPagoAEliminar(null)}
-        />
-      )}
+
     </div>
   );
 }

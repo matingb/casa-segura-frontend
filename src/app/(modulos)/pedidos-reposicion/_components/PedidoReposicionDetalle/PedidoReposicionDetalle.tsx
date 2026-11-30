@@ -173,7 +173,7 @@ export default function PedidoReposicionDetalle({ pedidoId }: PedidoReposicionDe
     },
     {
       key: 'cantidadComprada',
-      header: 'Comprada',
+      header: 'Recibida',
       render: (item) => item.cantidadComprada ?? 0,
       align: 'right',
       width: '1%',
@@ -313,7 +313,7 @@ export default function PedidoReposicionDetalle({ pedidoId }: PedidoReposicionDe
           data={pedido.compras}
           getRowKey={(c) => c.id}
           onRowClick={(c) => router.push(`/operaciones/${c.id}`)}
-          emptyMessage="Todavía no se generaron compras a partir de este pedido."
+          emptyMessage="Todavía no se registraron recepciones para este pedido."
         />
       </Card>
     </div>

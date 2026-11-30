@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import VentaForm from './VentaForm';
 import CompraForm from './CompraForm';
@@ -6,6 +6,9 @@ import TrasladoForm from './TrasladoForm';
 import MovimientoForm from './MovimientoForm';
 import PagoEditor from './PagoEditor';
 import { useSucursales } from '../../../../../context/SucursalContext';
+import { operacionesClient, mapApiOperacionDetalleToOperacionDetalle } from '../../../../../lib/api/operaciones.client';
+import { productoClient } from '../../../../../lib/api/producto.client';
+import type { Producto } from '../../../../../lib/types/Producto';
 import { stockClient } from '../../../../../lib/api/stock.client';
 import { cuentaFinancieraClient } from '../../../../../lib/api/cuenta-financiera.client';
 import { proveedorClient } from '../../../../../lib/api/proveedor.client';
@@ -25,6 +28,10 @@ vi.mock('../../../../../context/ToastContext', () => ({
     showError: vi.fn(),
     showSuccess: vi.fn(),
   }),
+}));
+
+vi.mock('../../../../../lib/api/producto.client', () => ({
+  productoClient: { obtenerTodos: vi.fn() },
 }));
 
 vi.mock('../../../../../lib/api/stock.client', () => ({
@@ -94,6 +101,7 @@ describe('Operaciones Forms - Valores por defecto', () => {
     });
     vi.mocked(cuentaFinancieraClient.obtenerTodas).mockResolvedValue(mockCuentas);
     vi.mocked(proveedorClient.obtenerTodos).mockResolvedValue([]);
+    vi.mocked(productoClient.obtenerTodos).mockResolvedValue([]);
   });
 
   describe('Sucursal por defecto', () => {
@@ -103,10 +111,10 @@ describe('Operaciones Forms - Valores por defecto', () => {
       expect(selectSucursal.value).toBe('suc-1');
     });
 
-    it('selecciona la primera sucursal en CompraForm cuando hay varias', async () => {
+    it('usa el catálogo general y carga la compra sin sucursal', async () => {
       render(<CompraForm />);
-      const selectSucursal = screen.getByLabelText('Sucursal') as HTMLSelectElement;
-      expect(selectSucursal.value).toBe('suc-1');
+      expect(await screen.findByPlaceholderText('Buscar producto...')).toBeInTheDocument();
+      expect(screen.queryByLabelText('Sucursal')).not.toBeInTheDocument();
     });
 
     it('selecciona la primera sucursal de origen en TrasladoForm cuando hay varias', async () => {
@@ -149,9 +157,8 @@ describe('Operaciones Forms - Valores por defecto', () => {
       render(<CompraForm />);
       expect(await screen.findByPlaceholderText('Buscar producto...')).toBeInTheDocument();
       const inputCantidad = screen.getByLabelText('Cantidad de la fila 1') as HTMLInputElement;
-      const inputImpacto = screen.getByLabelText('Cantidad a impactar del stock de la fila 1') as HTMLInputElement;
       expect(inputCantidad.value).toBe('1');
-      expect(inputImpacto.value).toBe('1');
+      expect(screen.queryByLabelText('Cantidad a impactar del stock de la fila 1')).not.toBeInTheDocument();
     });
 
     it('muestra una fila de producto lista para agregar en TrasladoForm', async () => {
@@ -160,21 +167,54 @@ describe('Operaciones Forms - Valores por defecto', () => {
     });
   });
 
-  describe('Pago e impacto por defecto', () => {
-    it('sincroniza el impacto inicial con la cantidad de una compra', () => {
-      render(<CompraForm />);
+  describe('Panel Stock de una compra', () => {
+    it('selecciona ubicaciones y divide las unidades del mismo producto en el alta', async () => {
+      const crear = vi.spyOn(operacionesClient, 'crear')
+        .mockResolvedValue(mapApiOperacionDetalleToOperacionDetalle({ id: 'op-1' }));
+      vi.mocked(proveedorClient.obtenerTodos).mockResolvedValue([
+        { id: 'prov-1', nombre: 'Proveedor Uno', cuit: '', email: '', telefono: '' },
+      ]);
+      vi.mocked(productoClient.obtenerTodos).mockResolvedValue([
+        { id: 'prod-1', codigo: 'CAM-1', nombre: 'Cámara', costoReposicionBase: 100 } as Producto,
+      ]);
 
-      const cantidad = screen.getByLabelText('Cantidad de la fila 1');
-      const impacto = screen.getByLabelText('Cantidad a impactar del stock de la fila 1');
-      fireEvent.change(cantidad, { target: { value: '4' } });
+      try {
+        render(<CompraForm />);
+        const producto = await screen.findByPlaceholderText('Buscar producto...');
+        fireEvent.focus(producto);
+        fireEvent.mouseDown(screen.getByRole('option', { name: '[CAM-1] Cámara' }));
+        fireEvent.change(screen.getByLabelText('Cantidad de la fila 1'), { target: { value: '5' } });
+        fireEvent.change(screen.getByLabelText('Proveedor'), { target: { value: 'prov-1' } });
+        fireEvent.change(screen.getByLabelText('Número de remito'), { target: { value: 'R-1' } });
+        fireEvent.click(screen.getByRole('button', { name: /no pagar ahora/i }));
 
-      expect(impacto).toHaveValue(4);
+        const panel = within(screen.getByRole('region', { name: 'Stock' }));
+        expect(panel.getByRole('button', { name: /no recibir ahora/i })).toHaveAttribute('aria-pressed', 'true');
+        fireEvent.click(panel.getByRole('button', { name: /por producto/i }));
+        fireEvent.change(panel.getByLabelText('Sucursal para Cámara, destino 1'), { target: { value: 'suc-1' } });
+        fireEvent.click(panel.getByRole('button', { name: 'Agregar destino para Cámara' }));
+        const segundoDestino = panel.getByLabelText('Sucursal para Cámara, destino 2');
+        expect(segundoDestino).toHaveFocus();
+        fireEvent.change(panel.getByLabelText('Unidades para Cámara, destino 1'), { target: { value: '2' } });
+        fireEvent.change(segundoDestino, { target: { value: 'suc-2' } });
+        expect(panel.getByLabelText('Unidades para Cámara, destino 2')).toHaveValue(3);
 
-      fireEvent.change(impacto, { target: { value: '0' } });
-      expect(impacto).toHaveValue(0);
-      expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+        fireEvent.submit(producto.closest('form')!);
+        await waitFor(() => expect(crear).toHaveBeenCalledWith(expect.objectContaining({
+          tipo: 'compra',
+          registrarFinanzasAhora: false,
+          recepciones: [
+            { sucursalId: 'suc-1', items: [{ indiceItem: 0, cantidad: 2 }] },
+            { sucursalId: 'suc-2', items: [{ indiceItem: 0, cantidad: 3 }] },
+          ],
+        })));
+      } finally {
+        crear.mockRestore();
+      }
     });
+  });
 
+  describe('Pago e impacto por defecto', () => {
     it('no muestra los switches globales de pago ni stock en una compra', () => {
       render(<CompraForm />);
 

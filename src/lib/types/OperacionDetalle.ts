@@ -29,10 +29,22 @@ export interface OperacionCuentaDistribucion {
   observacion?: string;
 }
 
+export interface CompraRecepcion {
+  id: string;
+  fecha: string;
+  cantidad: number;
+  sucursalNombre: string;
+  productoNombre: string;
+  usuarioNombre?: string;
+  historica: boolean;
+}
+
 export interface OperacionDetalle {
   id: string;
   fecha: string;
   cancelledAt?: string;
+  movimientosRegistrados?: boolean;
+  recepciones?: CompraRecepcion[];
   tipoId: string;
   tipoNombre: string;
   usuarioNombre: string;

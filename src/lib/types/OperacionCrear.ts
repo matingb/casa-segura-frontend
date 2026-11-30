@@ -1,5 +1,19 @@
+export interface CompraStockDestino {
+  sucursalId: string;
+  cantidad?: number;
+}
+
+export interface RecepcionInicialCompraInput {
+  sucursalId: string;
+  pedidoReposicionId?: string;
+  items: Array<{ indiceItem: number; cantidad: number }>;
+}
+
 export interface OperacionItemInput {
   productoSucursalId: string;
+  productoId?: string;
+  productoNombre?: string;
+  destinosStock?: CompraStockDestino[];
   /** Contexto de la sugerencia de catálogo mientras la venta está abierta. */
   cotizacionVersionCatalogo?: string;
   cantidad: number;
@@ -31,15 +45,14 @@ export interface OperacionCuentaInput {
 export type OperacionCrearInput =
   | {
       tipo: 'compra';
-      sucursalId: string;
       fecha?: string;
+      recepciones?: RecepcionInicialCompraInput[];
       registrarFinanzasAhora?: boolean;
       modoReparto?: ModoReparto;
       items: OperacionItemInput[];
       cuentas: OperacionCuentaInput[];
       compra: {
         proveedorId: string;
-        pedidoReposicionId?: string;
         numeroRemito?: string;
         numeroFactura?: string;
         subtotalArs?: number;

@@ -1,11 +1,15 @@
 'use client';
 
-import { FormEvent, useMemo, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import Button from '../../../../../components/ui/Button/Button';
 import BotonConMotivo from '../../../../../components/ui/Button/BotonConMotivo';
 import Input from '../../../../../components/ui/Input/Input';
 import MarcaObligatoria from '../../../../../components/ui/MarcaObligatoria/MarcaObligatoria';
 import Modal from '../../../../../components/ui/Modal/Modal';
+import Select from '../../../../../components/ui/Select/Select';
+import { useSucursales } from '../../../../../context/SucursalContext';
+import { pedidoReposicionClient } from '../../../../../lib/api/pedido-reposicion.client';
+import type { PedidoReposicion } from '../../../../../lib/types/PedidoReposicion';
 import { operacionesClient } from '../../../../../lib/api/operaciones.client';
 import { OperacionDetalle } from '../../../../../lib/types/OperacionDetalle';
 import { formatFecha } from '../../../../../lib/utils/formatters';
@@ -15,6 +19,23 @@ interface RegistrarImpactoStockModalProps {
   operacion: OperacionDetalle;
   onClose: () => void;
   onRegistered: () => Promise<void> | void;
+}
+
+function SucursalRecepcion({ value, onChange }: { value: string; onChange: (id: string) => void }) {
+  const { sucursales, isLoading, error } = useSucursales();
+  return (
+    <Select
+      label="Sucursal de recepción"
+      aria-required="true"
+      value={value}
+      disabled={isLoading || sucursales.length === 0}
+      onChange={(event) => onChange(event.target.value)}
+    >
+      <option value="">{error || (isLoading ? 'Cargando sucursales…'
+        : sucursales.length === 0 ? 'No hay sucursales disponibles' : 'Elegí una sucursal')}</option>
+      {sucursales.map((sucursal) => <option key={sucursal.id} value={sucursal.id}>{sucursal.nombre}</option>)}
+    </Select>
+  );
 }
 
 export default function RegistrarImpactoStockModal({
@@ -31,7 +52,24 @@ export default function RegistrarImpactoStockModal({
   const [cantidades, setCantidades] = useState<Record<string, string>>(() =>
     Object.fromEntries(pendientes.map((item) => [item.id, String(item.cantidadPendienteStock ?? 0)]))
   );
+  const solicitudId = useRef<string | null>(null);
+  const [sucursalId, setSucursalId] = useState('');
+  const [pedidoId, setPedidoId] = useState('');
+  const [pedidos, setPedidos] = useState<PedidoReposicion[]>([]);
+  const [errorPedidos, setErrorPedidos] = useState('');
   const [error, setError] = useState('');
+  useEffect(() => {
+    if (!esCompra) return;
+    let vigente = true;
+    pedidoReposicionClient.obtenerTodos()
+      .then((resultado) => { if (vigente) setPedidos(resultado); })
+      .catch(() => { if (vigente) setErrorPedidos('No se pudieron cargar los pedidos de reposición.'); });
+    return () => { vigente = false; };
+  }, [esCompra]);
+  const pedidosDeSucursal = pedidos.filter((pedido) => pedido.sucursalId === sucursalId
+    && (pedido.estado === 'pendiente' || pedido.estado === 'parcial')
+    && pedido.items?.some((item) => pendientes.some((linea) => linea.productoId === item.productoId)));
+
   const [submitting, setSubmitting] = useState(false);
   const totalAImpactar = pendientes.reduce((total, item) => total + (Number(cantidades[item.id]) || 0), 0);
 
@@ -65,6 +103,11 @@ export default function RegistrarImpactoStockModal({
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (submitting) return;
+    if (esCompra && !sucursalId) {
+      setError('Elegí una sucursal de recepción.');
+      return;
+    }
     const items = pendientes
       .map((item) => ({ item, cantidad: Number(cantidades[item.id] || 0) }))
       .filter(({ cantidad }) => cantidad > 0);
@@ -83,7 +126,13 @@ export default function RegistrarImpactoStockModal({
     try {
       setSubmitting(true);
       setError('');
+      if (esCompra) solicitudId.current ??= crypto.randomUUID();
       await operacionesClient.registrarImpactoStock(operacion.id, {
+        ...(esCompra ? {
+          solicitudId: solicitudId.current!,
+          sucursalId,
+          ...(pedidoId ? { pedidoReposicionId: pedidoId } : {}),
+        } : {}),
         items: items.map(({ item, cantidad }) => ({ operacionDetalleId: item.id, cantidad })),
       });
       await onRegistered();
@@ -107,9 +156,9 @@ export default function RegistrarImpactoStockModal({
             type="submit"
             form="registrar-impacto-stock-form"
             disabled={submitting}
-            motivo={hayCantidadInvalida
-              ? 'Revisá las cantidades marcadas.'
-              : totalAImpactar <= 0 ? 'Ingresá una cantidad mayor a cero.' : undefined}
+            motivo={esCompra && !sucursalId ? 'Elegí una sucursal de recepción.'
+              : hayCantidadInvalida ? 'Revisá las cantidades marcadas.'
+                : totalAImpactar <= 0 ? 'Ingresá una cantidad mayor a cero.' : undefined}
           >
             {submitting ? 'Guardando...' : `Registrar ${accion}`}
           </BotonConMotivo>
@@ -120,16 +169,36 @@ export default function RegistrarImpactoStockModal({
         <p className={styles.intro}>
           Indicá solo las unidades que {esCompra ? 'ingresaron' : 'salieron'} físicamente ahora. El resto seguirá pendiente.
         </p>
+        {esCompra && (
+          <>
+            <SucursalRecepcion value={sucursalId} onChange={(id) => {
+              setSucursalId(id);
+              setPedidoId('');
+              setError('');
+            }} />
+            {pedidosDeSucursal.length > 0 && (
+              <Select label="Pedido de reposición (opcional)" value={pedidoId} onChange={(e) => setPedidoId(e.target.value)}>
+                <option value="">Sin pedido de reposición</option>
+                {pedidosDeSucursal.map((pedido) => (
+                  <option key={pedido.id} value={pedido.id}>
+                    {formatFecha(pedido.fecha)} · {pedido.productoNombre}
+                  </option>
+                ))}
+              </Select>
+            )}
+            {sucursalId && errorPedidos && <p className={styles.error} role="alert">{errorPedidos}</p>}
+          </>
+        )}
         <div className={styles.tableWrapper}>
           <table className={styles.table}>
             <thead>
               <tr>
                 <th>Producto</th>
                 <th>Total</th>
-                <th>Impactado</th>
+                <th>{esCompra ? 'Recibido' : 'Impactado'}</th>
                 <th>Pendiente</th>
                 <th>Última modificación</th>
-                <th>A impactar<MarcaObligatoria /></th>
+                <th>{esCompra ? 'A recibir' : 'A impactar'}<MarcaObligatoria /></th>
               </tr>
             </thead>
             <tbody>

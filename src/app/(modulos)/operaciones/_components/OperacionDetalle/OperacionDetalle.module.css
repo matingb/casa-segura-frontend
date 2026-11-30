@@ -165,11 +165,6 @@
   border-radius: 6px;
 }
 
-.eliminarPagoButton {
-  padding: 0.35rem 0.55rem;
-  font-size: 0.75rem;
-}
-
 .cuentaMonto {
   font-size: 1.25rem;
   font-weight: 700;

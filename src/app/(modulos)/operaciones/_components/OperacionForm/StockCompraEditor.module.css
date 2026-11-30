@@ -1,0 +1,142 @@
+.tabla {
+  width: 100%;
+  max-width: 64rem;
+  table-layout: fixed;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.colSucursal {
+  width: 36%;
+}
+
+.colUnidades {
+  width: 5rem;
+}
+
+.colAcciones {
+  width: 4.5rem;
+}
+
+.tabla thead th {
+  padding: 0.25rem 0.35rem 0.4rem;
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.encabezadoUnidades {
+  text-align: right;
+}
+
+.filaDestino > td,
+.productoInfo {
+  padding: 0.3rem 0.35rem;
+  vertical-align: middle;
+}
+
+.producto + .producto {
+  border-top: 1px solid var(--color-border);
+}
+
+.productoInfo {
+  padding-right: 0.85rem;
+  vertical-align: top;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.productoInfo > span:first-child {
+  display: block;
+}
+
+.resumen {
+  display: block;
+  margin-top: 0.1rem;
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.exceso {
+  color: var(--color-danger);
+  font-weight: 600;
+}
+
+.sucursal .selectSucursal {
+  width: 100%;
+  max-width: none;
+}
+
+.unidades input:disabled {
+  background: var(--color-bg);
+  color: var(--color-text-muted);
+}
+
+.botones {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.25rem;
+}
+
+.botones button {
+  width: 1.85rem;
+  height: 1.85rem;
+}
+
+@media (max-width: 640px) {
+  .modos {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .tabla,
+  .producto {
+    display: block;
+  }
+
+  .tabla thead,
+  .tabla colgroup {
+    display: none;
+  }
+
+  .producto {
+    --ancho-acciones: 0px;
+    padding-block: 0.45rem;
+  }
+
+  .producto:has(.botones button) {
+    --ancho-acciones: 2rem;
+  }
+
+  .producto:has(.botones button + button) {
+    --ancho-acciones: 4.25rem;
+  }
+
+  .filaDestino {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 4.75rem var(--ancho-acciones);
+    align-items: center;
+    gap: 0.3rem;
+  }
+
+  .filaDestino + .filaDestino {
+    margin-top: 0.3rem;
+  }
+
+  .filaDestino > td,
+  .productoInfo {
+    padding: 0;
+  }
+
+  .productoInfo {
+    grid-column: 1 / -1;
+  }
+
+  .botones button {
+    width: 2rem;
+    height: 2rem;
+  }
+}

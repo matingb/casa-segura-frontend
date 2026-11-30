@@ -4,11 +4,13 @@ import { OperacionCrearInput, OperacionItemInput, OperacionCuentaInput } from '.
 import { apiFetch } from '../apiFetch';
 import { errorCatalogo } from './cotizacion.client';
 
-function mapItemInputToApi(item: OperacionItemInput) {
+function mapItemInputToApi(item: OperacionItemInput, esCompra = false) {
   return {
-    producto_sucursal_id: item.productoSucursalId,
+    ...(esCompra ? { producto_id: item.productoId } : {
+      producto_sucursal_id: item.productoSucursalId,
+      cantidad_impactada_stock: item.cantidadImpactadaStock ?? item.cantidad,
+    }),
     cantidad: item.cantidad,
-    cantidad_impactada_stock: item.cantidadImpactadaStock ?? item.cantidad,
     precio_unit_ars: item.precioUnitArs ?? null,
     precio_unit_usd: item.precioUnitUsd ?? null,
     costo_unit_ars: item.costoUnitArs ?? null,
@@ -32,7 +34,7 @@ function mapCuentaInputToApi(cuenta: OperacionCuentaInput) {
 export function mapOperacionCrearInputToApiBody(input: OperacionCrearInput): Record<string, unknown> {
   const base = {
     tipo: input.tipo,
-    sucursal_id: input.sucursalId,
+    ...(input.tipo === 'compra' ? {} : { sucursal_id: input.sucursalId }),
     ...(input.tipo === 'venta' ? { cotizacion_version_catalogo: input.cotizacionVersionCatalogo } : {}),
     fecha: input.fecha,
     registrar_finanzas_ahora:
@@ -47,10 +49,16 @@ export function mapOperacionCrearInputToApiBody(input: OperacionCrearInput): Rec
     case 'compra':
       return {
         ...base,
-        items: input.items.map(mapItemInputToApi),
+        items: input.items.map((item) => mapItemInputToApi(item, true)),
+        ...(input.recepciones?.length ? {
+          recepciones: input.recepciones.map((recepcion) => ({
+            sucursal_id: recepcion.sucursalId,
+            pedido_reposicion_id: recepcion.pedidoReposicionId,
+            items: recepcion.items.map(({ indiceItem, cantidad }) => ({ indice_item: indiceItem, cantidad })),
+          })),
+        } : {}),
         compra: {
           proveedor_id: input.compra.proveedorId,
-          pedido_reposicion_id: input.compra.pedidoReposicionId ?? null,
           numero_remito: input.compra.numeroRemito ?? null,
           numero_factura: input.compra.numeroFactura ?? null,
           subtotal_ars: input.compra.subtotalArs ?? null,
@@ -64,7 +72,7 @@ export function mapOperacionCrearInputToApiBody(input: OperacionCrearInput): Rec
     case 'venta':
       return {
         ...base,
-        items: input.items.map(mapItemInputToApi),
+        items: input.items.map((item) => mapItemInputToApi(item)),
         venta: {
           cliente_id: input.venta.clienteId ?? null,
           numero_comprobante: input.venta.numeroComprobante ?? null,
@@ -79,7 +87,7 @@ export function mapOperacionCrearInputToApiBody(input: OperacionCrearInput): Rec
     case 'traslado':
       return {
         ...base,
-        items: input.items.map(mapItemInputToApi),
+        items: input.items.map((item) => mapItemInputToApi(item)),
         traslado: {
           sucursal_destino_id: input.traslado.sucursalDestinoId,
           costo_flete_ars: input.traslado.costoFleteArs ?? null,
@@ -174,6 +182,19 @@ export function mapApiOperacionDetalleToOperacionDetalle(raw: any): OperacionDet
     id: raw.id,
     fecha: raw.fecha ?? '',
     cancelledAt: raw.cancelled_at ?? undefined,
+    movimientosRegistrados: raw.movimientos_registrados === true,
+    recepciones: Array.isArray(raw.recepciones) ? raw.recepciones.map((recepcion: {
+      id: string; fecha: string; cantidad: number; sucursal_nombre: string;
+      producto_nombre: string; usuario_nombre?: string; historica: boolean;
+    }) => ({
+      id: recepcion.id,
+      fecha: recepcion.fecha,
+      cantidad: Number(recepcion.cantidad),
+      sucursalNombre: recepcion.sucursal_nombre,
+      productoNombre: recepcion.producto_nombre,
+      usuarioNombre: recepcion.usuario_nombre ?? undefined,
+      historica: recepcion.historica === true,
+    })) : [],
     tipoId: raw.tipo_id ?? '',
     tipoNombre: raw.tipo_nombre ?? '',
     usuarioNombre: raw.usuario_nombre ?? '',
@@ -348,12 +369,15 @@ export const operacionesClient = {
 
   registrarImpactoStock: async (
     id: string,
-    input: { items: Array<{ operacionDetalleId: string; cantidad: number }> }
+    input: { solicitudId?: string; sucursalId?: string; pedidoReposicionId?: string; items: Array<{ operacionDetalleId: string; cantidad: number }> }
   ): Promise<OperacionDetalle> => {
     const res = await apiFetch(`/api/operaciones/${id}/impactos-stock`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
+        solicitud_id: input.solicitudId,
+        sucursal_id: input.sucursalId,
+        pedido_reposicion_id: input.pedidoReposicionId,
         items: input.items.map((item) => ({
           operacion_detalle_id: item.operacionDetalleId,
           cantidad: item.cantidad,
@@ -365,11 +389,6 @@ export const operacionesClient = {
     return mapApiOperacionDetalleToOperacionDetalle(json.data);
   },
 
-  eliminarPago: async (id: string, pagoId: string): Promise<OperacionDetalle> => {
-    const res = await apiFetch(`/api/operaciones/${id}/pagos/${pagoId}`, { method: 'DELETE' });
-    if (!res.ok) return errorCatalogo(res, 'No se pudo eliminar el pago/cobro.');
-    const json = await res.json();
-    return mapApiOperacionDetalleToOperacionDetalle(json.data);
-  },
+
 };
 

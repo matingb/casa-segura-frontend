@@ -7,6 +7,8 @@ import IconButton from '../../../../../components/ui/IconButton/IconButton';
 import MarcaObligatoria from '../../../../../components/ui/MarcaObligatoria/MarcaObligatoria';
 import Combobox from '../../../../../components/ui/Combobox/Combobox';
 import Input from '../../../../../components/ui/Input/Input';
+import { productoClient } from '../../../../../lib/api/producto.client';
+import type { Producto } from '../../../../../lib/types/Producto';
 import { stockClient } from '../../../../../lib/api/stock.client';
 import { StockItem } from '../../../../../lib/types/Stock';
 import { OperacionItemInput } from '../../../../../lib/types/OperacionCrear';
@@ -16,8 +18,10 @@ import MargenStatusBadge from './MargenStatusBadge';
 import styles from './ItemsEditor.module.css';
 import { useCotizacionSucursal } from '../../../../../lib/hooks/useCotizacionSucursal';
 
+const STOCK_VACIO: StockItem[] = [];
+
 interface ItemsEditorProps {
-  sucursalId: string;
+  sucursalId?: string;
   items: OperacionItemInput[];
   onChange: (items: OperacionItemInput[]) => void;
   modo: 'compra' | 'venta' | 'traslado';
@@ -78,7 +82,7 @@ export function excedeStock(item: OperacionItemInput, stockItem?: StockItem): nu
 }
 
 export default function ItemsEditor({
-  sucursalId,
+  sucursalId = '',
   items,
   onChange,
   modo,
@@ -89,26 +93,51 @@ export default function ItemsEditor({
   sucursalNombre,
   analisisMargenItems,
 }: ItemsEditorProps) {
-  const [productos, setProductos] = useState<StockItem[]>([]);
+  const esCompra = modo === 'compra';
+  const [catalogoCompra, setCatalogoCompra] = useState<Producto[] | null>(null);
+  const [errorCatalogoCompra, setErrorCatalogoCompra] = useState(false);
+  const [resultadoStock, setResultadoStock] = useState<{
+    sucursalId: string;
+    revision: number;
+    datos: StockItem[];
+  }>();
   const { revision } = useCotizacionSucursal(sucursalId);
-  const [loading, setLoading] = useState(false);
+  const stockVigente = resultadoStock?.sucursalId === sucursalId && resultadoStock.revision === revision;
+  const productos = stockVigente ? resultadoStock.datos : STOCK_VACIO;
+  const loading = Boolean(sucursalId) && !stockVigente;
 
   useEffect(() => {
-    if (!sucursalId) {
-      setProductos([]);
-      setLoading(false);
-      return;
-    }
+    if (!esCompra) return;
     let vigente = true;
-    setLoading(true);
-    setProductos([]);
-    stockClient
-      .obtenerPaginado({ limit: 200, offset: 0, sucursalId, operativo: true })
-      .then((res) => { if (vigente && res.data.every((item) => item.sucursalId === sucursalId)) setProductos(res.data); })
-      .catch((err) => console.error('[ItemsEditor] Error cargando productos:', err))
-      .finally(() => { if (vigente) setLoading(false); });
+    productoClient.obtenerTodos({ operativo: true })
+      .then((catalogo) => { if (vigente) setCatalogoCompra(catalogo); })
+      .catch(() => { if (vigente) setErrorCatalogoCompra(true); });
     return () => { vigente = false; };
-  }, [sucursalId, revision]);
+  }, [esCompra]);
+
+  const opcionesProductos = esCompra
+    ? (catalogoCompra ?? []).map((p) => ({ value: p.id, label: `${p.codigo ? `[${p.codigo}] ` : ''}${p.nombre}` }))
+    : productos.map((p) => ({
+      value: p.id,
+      label: `${p.codigo ? `[${p.codigo}] ` : ''}${p.nombre} (disp: ${p.cantidadDisponible})`,
+    }));
+
+  useEffect(() => {
+    if (esCompra || !sucursalId) return;
+    let vigente = true;
+    stockClient.obtenerPaginado({ limit: 200, offset: 0, sucursalId, operativo: true })
+      .then(({ data }) => {
+        if (!vigente) return;
+        const datos = data.every((item) => item.sucursalId === sucursalId) ? data : STOCK_VACIO;
+        setResultadoStock({ sucursalId, revision, datos });
+      })
+      .catch((err) => {
+        if (!vigente) return;
+        console.error('[ItemsEditor] Error cargando productos:', err);
+        setResultadoStock({ sucursalId, revision, datos: STOCK_VACIO });
+      });
+    return () => { vigente = false; };
+  }, [esCompra, sucursalId, revision]);
 
   useEffect(() => {
     if (!onMargenInvalidoChange) return;
@@ -125,7 +154,9 @@ export default function ItemsEditor({
   }, [items, productos, modo, onMargenInvalidoChange, analisisMargenItems]);
 
   const agregarItem = () => {
-    onChange([...items, { productoSucursalId: '', cantidad: 1, cantidadImpactadaStock: 1 }]);
+    onChange([...items, esCompra
+      ? { productoSucursalId: '', productoId: '', cantidad: 1 }
+      : { productoSucursalId: '', cantidad: 1, cantidadImpactadaStock: 1 }]);
   };
 
   const quitarItem = (index: number) => {
@@ -136,15 +167,25 @@ export default function ItemsEditor({
     onChange(items.map((item, i) => (i === index ? { ...item, ...patch } : item)));
   };
 
-  const seleccionarProducto = (index: number, productoSucursalId: string) => {
-    const productoSeleccionado = productos.find((producto) => producto.id === productoSucursalId);
-    const precioPorDefecto = modo === 'venta'
-      ? { precioUnitArs: productoSeleccionado?.precioVentaArs ?? undefined, cotizacionVersionCatalogo: productoSeleccionado?.contextoMonetario?.cotizacion_version }
-      : modo === 'compra'
-        ? { costoUnitArs: productoSeleccionado?.costoReposicion ?? undefined }
-        : {};
-
-    actualizarItem(index, { productoSucursalId, ...precioPorDefecto });
+  const seleccionarProducto = (index: number, productoId: string) => {
+    if (esCompra) {
+      const producto = catalogoCompra?.find((opcion) => opcion.id === productoId);
+      actualizarItem(index, {
+        productoId,
+        productoNombre: producto?.nombre,
+        costoUnitArs: producto?.costoReposicionBase ?? undefined,
+        destinosStock: undefined,
+      });
+      return;
+    }
+    const producto = productos.find((opcion) => opcion.id === productoId);
+    actualizarItem(index, {
+      productoSucursalId: productoId,
+      ...(modo === 'venta' ? {
+        precioUnitArs: producto?.precioVentaArs ?? undefined,
+        cotizacionVersionCatalogo: producto?.contextoMonetario?.cotizacion_version,
+      } : {}),
+    });
   };
 
   /** Productos cargados por encima de su stock disponible. */
@@ -164,7 +205,9 @@ export default function ItemsEditor({
         <h3 className={styles.title}>Productos<MarcaObligatoria /></h3>
       </div>
 
-      {!sucursalId && <p className={styles.hint}>Seleccioná una sucursal primero.</p>}
+      {!esCompra && !sucursalId && <p className={styles.hint}>Seleccioná una sucursal primero.</p>}
+
+      {esCompra && errorCatalogoCompra && <p role="alert">No se pudo cargar el catálogo de productos.</p>}
 
       {items.length === 0 && sucursalId && modo === 'traslado' && (
         <p className={styles.hint}>Todavía no agregaste productos.</p>
@@ -176,7 +219,7 @@ export default function ItemsEditor({
             <tr>
               <th scope="col" className={styles.colProducto}>Producto<MarcaObligatoria /></th>
               <th scope="col" className={styles.colNumero}>Cantidad<MarcaObligatoria /></th>
-              <th scope="col" className={styles.colNumero}>Impactar ahora</th>
+              {!esCompra && <th scope="col" className={styles.colNumero}>Impactar ahora</th>}
               <th scope="col" className={styles.colNumero}>
                 {modo === 'compra' ? 'Costo unit.' : 'Precio unit.'}
                 <MarcaObligatoria />
@@ -202,10 +245,6 @@ export default function ItemsEditor({
                     }).analisisMargen
                   : null);
 
-              const productoOptions = productos.map((p) => ({
-                value: p.id,
-                label: `${p.codigo ? `[${p.codigo}] ` : ''}${p.nombre} (disp: ${p.cantidadDisponible})`,
-              }));
               const unitario = modo === 'compra' ? item.costoUnitArs : item.precioUnitArs;
               const errorCantidad = errores[`items.${index}.cantidad`];
               const errorImpactoStock = errores[`items.${index}.impactoStock`];
@@ -216,14 +255,14 @@ export default function ItemsEditor({
                   <td className={styles.colProducto}>
                     <Combobox
                       required
-                      options={productoOptions}
-                      value={item.productoSucursalId}
+                      options={opcionesProductos}
+                      value={esCompra ? item.productoId ?? '' : item.productoSucursalId}
                       onChange={(value) => {
                         onCampoEditado?.(`items.${index}.producto`);
                         seleccionarProducto(index, value);
                       }}
                       placeholder="Buscar producto..."
-                      loading={loading}
+                      loading={esCompra ? catalogoCompra === null && !errorCatalogoCompra : loading}
                     />
                     {errores[`items.${index}.producto`] && (
                       <span className={styles.errorCampo}>{errores[`items.${index}.producto`]}</span>
@@ -244,30 +283,32 @@ export default function ItemsEditor({
                         onCampoEditado?.(`items.${index}.cantidad`);
                         const v = e.target.value;
                         const cantidad = v === '' ? 0 : Number(v);
-                        actualizarItem(index, { cantidad, cantidadImpactadaStock: cantidad });
+                        actualizarItem(index, esCompra ? { cantidad } : { cantidad, cantidadImpactadaStock: cantidad });
                       }}
                     />
                     {errorCantidad && <span className={styles.errorCampo}>{errorCantidad}</span>}
                   </td>
 
-                  <td className={styles.colNumero}>
-                    <input
-                      className={errorImpactoStock ? styles.inputCantidadError : styles.inputCantidad}
-                      type="number"
-                      inputMode="numeric"
-                      min="0"
-                      max={item.cantidad ?? 0}
-                      step="1"
-                      aria-label={`Cantidad a impactar del stock de la fila ${index + 1}`}
-                      value={item.cantidadImpactadaStock ?? item.cantidad ?? ''}
-                      onChange={(e) => {
-                        onCampoEditado?.(`items.${index}.impactoStock`);
-                        const v = e.target.value;
-                        actualizarItem(index, { cantidadImpactadaStock: v === '' ? 0 : Number(v) });
-                      }}
-                    />
-                    {errorImpactoStock && <span className={styles.errorCampo}>{errorImpactoStock}</span>}
-                  </td>
+                  {!esCompra && (
+                    <td className={styles.colNumero}>
+                      <input
+                        className={errorImpactoStock ? styles.inputCantidadError : styles.inputCantidad}
+                        type="number"
+                        inputMode="numeric"
+                        min="0"
+                        max={item.cantidad ?? 0}
+                        step="1"
+                        aria-label={`Cantidad a impactar del stock de la fila ${index + 1}`}
+                        value={item.cantidadImpactadaStock ?? item.cantidad ?? ''}
+                        onChange={(e) => {
+                          onCampoEditado?.(`items.${index}.impactoStock`);
+                          const v = e.target.value;
+                          actualizarItem(index, { cantidadImpactadaStock: v === '' ? 0 : Number(v) });
+                        }}
+                      />
+                      {errorImpactoStock && <span className={styles.errorCampo}>{errorImpactoStock}</span>}
+                    </td>
+                  )}
 
                   <td className={styles.colNumero}>
                     <input
@@ -313,12 +354,12 @@ export default function ItemsEditor({
             })}
 
             <tr className={styles.filaAgregar}>
-              <td colSpan={6}>
+              <td colSpan={esCompra ? 5 : 6}>
                 <button
                   type="button"
                   className={styles.botonAgregar}
                   onClick={agregarItem}
-                  disabled={!sucursalId}
+                  disabled={!esCompra && !sucursalId}
                 >
                   <Plus size={13} aria-hidden="true" />
                   Agregar producto
@@ -331,16 +372,13 @@ export default function ItemsEditor({
 
       {modo === 'traslado' &&
         items.map((item, index) => {
-          const productoOptions = productos.map((p) => ({
-            value: p.id,
-            label: `${p.codigo ? `[${p.codigo}] ` : ''}${p.nombre} (disp: ${p.cantidadDisponible})`,
-          }));
+
           return (
             <div key={index} className={styles.row}>
               <Combobox
                 label="Producto"
                 required
-                options={productoOptions}
+                options={opcionesProductos}
                 value={item.productoSucursalId}
                 onChange={(value) => seleccionarProducto(index, value)}
                 placeholder="Buscar producto..."
