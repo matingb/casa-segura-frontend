@@ -6,7 +6,7 @@ import Card from '../../../../../components/ui/Card/Card';
 import Button from '../../../../../components/ui/Button/Button';
 import Badge from '../../../../../components/ui/Badge/Badge';
 import Table, { TableColumn } from '../../../../../components/ui/Table/Table';
-import { CompraRecepcion, OperacionItem } from '../../../../../lib/types/OperacionDetalle';
+import { CompraRecepcion, DocumentoOperacion, OperacionItem } from '../../../../../lib/types/OperacionDetalle';
 import { useOperacionDetalle } from '../../_hooks/useOperacionDetalle';
 import { operacionesClient } from '../../../../../lib/api/operaciones.client';
 import { useToast } from '../../../../../context/ToastContext';
@@ -14,6 +14,8 @@ import ConfirmActionModal from '../../../../../components/ui/ConfirmActionModal/
 import RegistrarImpactoStockModal from './RegistrarImpactoStockModal';
 import RegistrarPagoModal from './RegistrarPagoModal';
 import { formatFecha, formatMonto, formatPorcentaje } from '../../../../../lib/utils/formatters';
+import { etiquetaStock } from '../../_lib/estados';
+import { descargarDocumento, etiquetasDocumento } from '../../_lib/documentosOperacion';
 import styles from './OperacionDetalle.module.css';
 
 interface OperacionDetalleProps {
@@ -58,17 +60,53 @@ export default function OperacionDetalle({ operacionId }: OperacionDetalleProps)
   const [showRegistrarPago, setShowRegistrarPago] = useState(false);
   const [showRegistrarImpactoStock, setShowRegistrarImpactoStock] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
-  const esOperacionComercial = operacion?.tipoNombre === 'Compra' || operacion?.tipoNombre === 'Venta';
+  const [accionTraslado, setAccionTraslado] = useState<'despachar' | 'recibir'>();
+  const [confirmandoTraslado, setConfirmandoTraslado] = useState(false);
+  const [descargando, setDescargando] = useState<string>();
+  const esOperacionComercial = !operacion?.esPresupuesto && (operacion?.tipoNombre === 'Compra' || operacion?.tipoNombre === 'Venta');
+
+  const confirmarTraslado = async () => {
+    if (!accionTraslado || confirmandoTraslado) return;
+    setConfirmandoTraslado(true);
+    try {
+      await operacionesClient.confirmarTraslado(operacionId, accionTraslado);
+      showSuccess(accionTraslado === 'despachar' ? 'Traslado despachado.' : 'Traslado recibido.');
+    } catch (err) {
+      showError(err instanceof Error ? err.message : 'No se pudo confirmar el traslado.');
+    } finally {
+      setAccionTraslado(undefined);
+      await reload();
+      setConfirmandoTraslado(false);
+    }
+  };
+
+  const descargar = async (documento: DocumentoOperacion) => {
+    if (descargando) return;
+    setDescargando(documento.id);
+    try {
+      const actual = await operacionesClient.obtenerPorId(operacionId);
+      const autorizado = actual?.documentos?.find(({ id }) => id === documento.id);
+      if (!actual || !autorizado) throw new Error('El documento no está disponible.');
+      await descargarDocumento(autorizado, actual.numero ?? actual.id);
+    } catch (err) {
+      showError(err instanceof Error ? err.message : 'No se pudo descargar el documento.');
+      await reload();
+    } finally {
+      setDescargando(undefined);
+    }
+  };
 
   const handleCancel = async () => {
     if (isCancelling) return;
     try {
       setIsCancelling(true);
       await operacionesClient.cancelar(operacionId);
-      showSuccess('Operación cancelada correctamente.');
+      showSuccess(operacion?.esPresupuesto ? 'Presupuesto dado de baja.' : 'Operación cancelada correctamente.');
       router.push('/operaciones');
     } catch (err) {
       showError(err instanceof Error ? err.message : 'No se pudo cancelar la operación.');
+      setShowCancelConfirmation(false);
+      await reload();
     } finally {
       setIsCancelling(false);
     }
@@ -197,16 +235,18 @@ export default function OperacionDetalle({ operacionId }: OperacionDetalleProps)
   ];
   const puedeRegistrarPago = esOperacionComercial
     && !operacion.cancelledAt
+    && (operacion.acciones?.registrar_pago ?? true)
     && operacion.estadoFinanciero !== 'SALDADA'
     && operacion.estadoFinanciero !== 'SOBREPAGADA';
   const etiquetaEstado = etiquetaEstadoFinanciero(operacion.estadoFinanciero, operacion.tipoNombre);
   const puedeRegistrarImpactoStock = esOperacionComercial
     && !operacion.cancelledAt
+    && (operacion.acciones?.registrar_stock ?? true)
     && operacion.estadoStock !== 'COMPLETO'
     && operacion.items.some((item) => (item.cantidadPendienteStock ?? 0) > 0);
 
   return (
-    <div className={styles.page}>
+    <div className={styles.page} data-impresion-operacion>
       {/* Header */}
       <div className={styles.header}>
         <div className={styles.headerLeft}>
@@ -218,16 +258,36 @@ export default function OperacionDetalle({ operacionId }: OperacionDetalleProps)
             ← Volver a operaciones
           </button>
           <div className={styles.titleRow}>
-            <h1 className={styles.title}>Operación #{operacion.id.slice(0, 8)}</h1>
+            <h1 className={styles.title}>{operacion.esPresupuesto ? 'Presupuesto' : 'Operación'} {operacion.numero ?? `#${operacion.id.slice(0, 8)}`}</h1>
             <Badge variant={getTipoVariant(operacion.tipoNombre)}>
               {operacion.tipoNombre}
             </Badge>
              {etiquetaEstado && <Badge variant={varianteEstadoFinanciero(operacion.estadoFinanciero)}>{etiquetaEstado}</Badge>}
-             {operacion.estadoStock && <Badge variant={varianteEstadoStock(operacion.estadoStock)}>Stock: {operacion.estadoStock}</Badge>}
+             {operacion.estadoStock && <Badge variant={varianteEstadoStock(operacion.estadoStock)}>{etiquetaStock(operacion.tipoNombre, operacion.estadoStock, operacion.trasladoEtapa)}</Badge>}
+            {operacion.operacionConvertidaId && <Badge variant="success">Convertido</Badge>}
             {operacion.cancelledAt && <Badge variant="danger">Cancelada</Badge>}
           </div>
+          {operacion.presupuestoOrigenId && <button type="button" className={styles.backLink}
+            onClick={() => router.push(`/operaciones/${operacion.presupuestoOrigenId}`)}>Ver presupuesto {operacion.presupuestoOrigenNumero}</button>}
+          {operacion.operacionRelacionadaId && <button type="button" className={styles.backLink}
+            onClick={() => router.push(`/operaciones/${operacion.operacionRelacionadaId}`)}>Ver traslado {operacion.operacionRelacionadaNumero}</button>}
+          {operacion.pedidoReposicionId && <button type="button" className={styles.backLink}
+            onClick={() => router.push(`/pedidos-reposicion/${operacion.pedidoReposicionId}`)}>Ver pedido de reposición</button>}
         </div>
         <div className={styles.actions}>
+          <Button type="button" variant="secondary" onClick={() => window.print()}>Imprimir</Button>
+          {operacion.acciones?.editar && <Button type="button" variant="secondary"
+            onClick={() => router.push(`/operaciones/${operacionId}/editar`)}>Editar</Button>}
+          {operacion.acciones?.convertir && <Button type="button" variant="primary"
+            onClick={() => router.push(`/operaciones/${operacionId}/editar?convertir=si`)}>Convertir</Button>}
+          {operacion.operacionConvertidaId && <Button type="button" variant="secondary"
+            onClick={() => router.push(`/operaciones/${operacion.operacionConvertidaId}`)}>Ver operación consolidada</Button>}
+          {operacion.acciones?.despachar && <Button type="button" variant="primary"
+            onClick={() => setAccionTraslado('despachar')}>Despachar traslado</Button>}
+          {operacion.acciones?.recibir && <Button type="button" variant="primary"
+            onClick={() => setAccionTraslado('recibir')}>Recibir traslado</Button>}
+          {operacion.acciones?.ajustar && <Button type="button" variant="secondary"
+            onClick={() => router.push(`/operaciones/nuevo/ajuste?trasladoId=${operacionId}`)}>Registrar diferencia</Button>}
           {puedeRegistrarPago && (
             <Button type="button" variant="primary" onClick={() => setShowRegistrarPago(true)}>
               {operacion.tipoNombre === 'Compra' ? 'Registrar pago' : 'Registrar cobro'}
@@ -238,9 +298,9 @@ export default function OperacionDetalle({ operacionId }: OperacionDetalleProps)
               {operacion.tipoNombre === 'Compra' ? 'Registrar ingreso de stock' : 'Registrar salida de stock'}
             </Button>
           )}
-          {!operacion.cancelledAt && !operacion.movimientosRegistrados && (
+          {(operacion.acciones?.cancelar ?? (!operacion.cancelledAt && !operacion.movimientosRegistrados)) && (
             <Button type="button" variant="danger" onClick={() => setShowCancelConfirmation(true)}>
-              Cancelar operación
+              {operacion.esPresupuesto ? 'Dar de baja presupuesto' : 'Cancelar operación'}
             </Button>
           )}
         </div>
@@ -265,7 +325,7 @@ export default function OperacionDetalle({ operacionId }: OperacionDetalleProps)
         {esOperacionComercial && operacion.estadoStock && (
           <div className={styles.summaryCard}>
             <span className={styles.summaryLabel}>Estado de stock</span>
-            <span className={styles.summaryValue}>{operacion.estadoStock}</span>
+            <span className={styles.summaryValue}>{etiquetaStock(operacion.tipoNombre, operacion.estadoStock, operacion.trasladoEtapa)}</span>
           </div>
         )}
         <div className={styles.summaryCard}>
@@ -323,6 +383,12 @@ export default function OperacionDetalle({ operacionId }: OperacionDetalleProps)
                 <span className={styles.detailValue}>{operacion.sucursalDestinoNombre}</span>
               </div>
             )}
+            {operacion.costoFlete !== undefined && (
+              <div className={styles.detailItem}>
+                <span className={styles.detailLabel}>{operacion.trasladoEtapa === 'PENDIENTE_DESPACHO' ? 'Flete a pagar al despachar' : 'Costo de flete'}</span>
+                <span className={styles.detailValue}>{formatMonto(operacion.costoFlete)}</span>
+              </div>
+            )}
             {operacion.movimientoDescripcion && (
               <div className={styles.detailItem}>
                 <span className={styles.detailLabel}>Descripción del movimiento</span>
@@ -345,7 +411,7 @@ export default function OperacionDetalle({ operacionId }: OperacionDetalleProps)
         </Card>
       )}
 
-      {esCompra && (
+      {esCompra && !operacion.esPresupuesto && (
         <Card title="Recepciones de stock">
           <Table
             columns={columnasRecepcion}
@@ -391,11 +457,43 @@ export default function OperacionDetalle({ operacionId }: OperacionDetalleProps)
           )}
         </Card>
       )}
+      {Boolean(operacion.documentos?.length) && (
+        <Card title="Documentos por movimiento">
+          <Table
+            data={operacion.documentos ?? []}
+            getRowKey={(documento) => documento.id}
+            columns={[
+              { key: 'numero', header: 'Número', render: (documento) => documento.numero },
+              { key: 'clase', header: 'Movimiento', render: (documento) => etiquetasDocumento[documento.clase] },
+              { key: 'fecha', header: 'Fecha', render: (documento) => formatFecha(documento.fecha) },
+              { key: 'sucursal', header: 'Sucursal', render: (documento) => documento.sucursal_nombre ?? '—' },
+              { key: 'datos', header: 'Detalle', render: (documento) => documento.lineas.map((linea) =>
+                `${linea.nombre} · ${linea.monto === undefined ? String(linea.cantidad ?? 0) : formatMonto(linea.monto)}`
+              ).join(', ') },
+              { key: 'pdf', header: '', render: (documento) => <Button type="button" variant="secondary"
+                disabled={Boolean(descargando)} onClick={() => void descargar(documento)}
+                aria-label={`Descargar ${documento.numero}`}>Descargar PDF</Button> },
+            ]}
+          />
+        </Card>
+      )}
+      {accionTraslado && (
+        <ConfirmActionModal
+          title={accionTraslado === 'despachar' ? 'Despachar traslado' : 'Recibir traslado'}
+          description={accionTraslado === 'despachar'
+            ? 'Se descontarán las unidades del origen y se debitará el flete, si corresponde.'
+            : 'Se sumarán las unidades despachadas al stock de destino. Las diferencias se registran mediante un ajuste.'}
+          confirmLabel={accionTraslado === 'despachar' ? 'Despachar' : 'Recibir'}
+          isConfirming={confirmandoTraslado}
+          onConfirm={confirmarTraslado}
+          onClose={() => setAccionTraslado(undefined)}
+        />
+      )}
       {showCancelConfirmation && (
         <ConfirmActionModal
-          title="Cancelar operación"
-          description="Se cancelará esta operación. Solo se pueden cancelar operaciones sin movimientos de stock ni de finanzas."
-          confirmLabel="Cancelar operación"
+          title={operacion.esPresupuesto ? "Dar de baja presupuesto" : "Cancelar operación"}
+          description={operacion.esPresupuesto ? "El presupuesto dejará de estar disponible en el listado." : "Se cancelará esta operación. Solo se pueden cancelar operaciones sin movimientos de stock ni de finanzas."}
+          confirmLabel={operacion.esPresupuesto ? "Dar de baja" : "Cancelar operación"}
           isConfirming={isCancelling}
           onConfirm={handleCancel}
           onClose={() => setShowCancelConfirmation(false)}

@@ -1,5 +1,10 @@
 'use client';
 
+import { useState } from 'react';
+import { cuentaFinancieraClient } from '../../../../../lib/api/cuenta-financiera.client';
+import ConfirmActionModal from '../../../../../components/ui/ConfirmActionModal/ConfirmActionModal';
+import Badge from '../../../../../components/ui/Badge/Badge';
+import { useToast } from '../../../../../context/ToastContext';
 import { Pencil } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -19,6 +24,25 @@ interface CuentaDetalleProps {
 export default function CuentaDetalle({ cuentaId }: CuentaDetalleProps) {
   const router = useRouter();
   const { cuenta, movimientos, isLoading, error, reload } = useCuentaDetalle(cuentaId);
+
+  const { showError, showSuccess } = useToast();
+  const [confirmar, setConfirmar] = useState(false);
+  const [guardando, setGuardando] = useState(false);
+  const cambiarEstado = async () => {
+    if (!cuenta || guardando) return;
+    const activa = cuenta.activa === false;
+    setGuardando(true);
+    try {
+      await cuentaFinancieraClient.actualizar(cuenta.id, { activa });
+      showSuccess(activa ? 'Cuenta habilitada.' : 'Cuenta desactivada.');
+      setConfirmar(false);
+      await reload();
+    } catch (cause) {
+      showError(cause instanceof Error ? cause.message : 'No se pudo cambiar el estado de la cuenta.');
+    } finally {
+      setGuardando(false);
+    }
+  };
 
   const columns: TableColumn<MovimientoCuenta>[] = [
     {
@@ -114,8 +138,12 @@ export default function CuentaDetalle({ cuentaId }: CuentaDetalleProps) {
             ← Volver a cuentas financieras
           </button>
           <h1 className={styles.title}>{cuenta.nombre}</h1>
+          {cuenta.activa === false && <Badge variant="neutral">Desactivada</Badge>}
         </div>
         <div className={styles.headerActions}>
+          <Button variant="secondary" onClick={() => setConfirmar(true)}>
+            {cuenta.activa === false ? 'Habilitar cuenta' : 'Desactivar cuenta'}
+          </Button>
           <Button
             variant="secondary"
             onClick={() => router.push(`/cuentas-financieras/${cuenta.id}/editar`)}
@@ -161,6 +189,15 @@ export default function CuentaDetalle({ cuentaId }: CuentaDetalleProps) {
           emptyMessage="No hay movimientos registrados para esta cuenta financiera."
         />
       </Card>
+      {confirmar && <ConfirmActionModal
+        title={cuenta.activa === false ? 'Habilitar cuenta' : 'Desactivar cuenta'}
+        description={cuenta.activa === false ? 'La cuenta quedará disponible para nuevos movimientos.'
+          : 'La cuenta se ocultará de los selectores de nuevos movimientos y conservará su historial.'}
+        confirmLabel={cuenta.activa === false ? 'Habilitar' : 'Desactivar'}
+        isConfirming={guardando}
+        onConfirm={cambiarEstado}
+        onClose={() => setConfirmar(false)}
+      />}
     </div>
   );
 }

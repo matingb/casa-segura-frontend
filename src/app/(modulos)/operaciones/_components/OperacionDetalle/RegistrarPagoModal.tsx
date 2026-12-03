@@ -52,7 +52,7 @@ export default function RegistrarPagoModal({ operacion, onClose, onRegistered }:
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    cuentaFinancieraClient.obtenerTodas().then(setCuentas).catch(() => {
+    cuentaFinancieraClient.obtenerTodas().then((lista) => setCuentas(lista.filter((cuenta) => cuenta.activa !== false))).catch(() => {
       setError('No se pudieron cargar las cuentas financieras.');
     });
   }, []);

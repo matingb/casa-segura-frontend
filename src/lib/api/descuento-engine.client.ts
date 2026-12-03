@@ -77,7 +77,8 @@ export const descuentoEngineClient = {
     sucursalId: string,
     items: EvaluarItemInput[],
     clienteId?: string | null,
-    cotizacionVersion?: string
+    cotizacionVersion?: string,
+    paraVenta?: boolean
   ): Promise<EvaluacionOperacionResultado> => {
     const res = await apiFetch('/api/descuentos/evaluar', {
       method: 'POST',
@@ -87,6 +88,7 @@ export const descuentoEngineClient = {
         clienteId: clienteId || null,
         items,
         cotizacionVersion,
+        paraVenta,
       }),
     });
 

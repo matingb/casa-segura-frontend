@@ -27,7 +27,7 @@ export function useOperacionesFiltrado() {
         limit,
         tipoId: tipo || undefined,
         sort,
-        filtros: { ...rest, ...(estado ? { estado } : {}), ...(search ? { usuario: search } : {}) },
+        filtros: { ...rest, ...(estado ? { estado } : {}), ...(search ? (/^(OP-|PRE-|[0-9]+$)/i.test(search.trim()) ? { numero: search } : { usuario: search }) : {}) },
       };
     },
   });

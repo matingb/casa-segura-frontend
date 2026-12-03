@@ -296,3 +296,16 @@
   font-weight: 600;
   color: var(--color-text);
 }
+
+@media print {
+  .page .actions,
+  .page .backLink,
+  .page button {
+    display: none;
+  }
+
+  .page {
+    color: #000;
+    background: #fff;
+  }
+}

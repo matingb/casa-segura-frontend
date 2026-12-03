@@ -64,4 +64,45 @@ describe('OperacionDetalle', () => {
     expect(screen.queryByRole('button', { name: /eliminar cobro/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Cancelar operación' })).not.toBeInTheDocument();
   });
+
+  it('ofrece conversión y edición de un presupuesto sin acciones de impacto', () => {
+    const resultado = useOperacionDetalle('op-1');
+    vi.mocked(useOperacionDetalle).mockReturnValue({
+      ...resultado,
+      operacion: {
+        ...resultado.operacion!,
+        esPresupuesto: true,
+        numero: 'PRE-PDV-1-000001',
+        acciones: { editar: true, cancelar: true, convertir: true, despachar: false, recibir: false },
+      },
+    });
+
+    render(<OperacionDetalle operacionId="op-1" />);
+
+    expect(screen.getByRole('heading', { name: 'Presupuesto PRE-PDV-1-000001' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Editar' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Convertir' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Registrar cobro' })).not.toBeInTheDocument();
+  });
+
+  it('muestra la recepción en destino según el permiso informado por el servidor', () => {
+    const resultado = useOperacionDetalle('op-1');
+    vi.mocked(useOperacionDetalle).mockReturnValue({
+      ...resultado,
+      operacion: {
+        ...resultado.operacion!,
+        tipoNombre: 'Traslado',
+        estadoFinanciero: undefined,
+        estadoStock: 'PARCIAL',
+        trasladoEtapa: 'EN_TRANSITO',
+        acciones: { editar: false, cancelar: false, convertir: false, despachar: false, recibir: true },
+      },
+    });
+
+    render(<OperacionDetalle operacionId="op-1" />);
+
+    expect(screen.getByText('En tránsito')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Recibir traslado' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Despachar traslado' })).not.toBeInTheDocument();
+  });
 });

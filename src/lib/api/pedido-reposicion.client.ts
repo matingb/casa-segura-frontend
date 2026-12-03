@@ -21,6 +21,7 @@ function mapApiItem(raw: any): PedidoReposicionItem {
     productoModelo: raw.producto_modelo ?? undefined,
     cantidad,
     cantidadComprada,
+    cantidadTrasladada: Number(raw.cantidad_trasladada ?? 0),
     cantidadPendiente: raw.cantidad_pendiente !== undefined
       ? Number(raw.cantidad_pendiente)
       : Math.max(0, cantidad - cantidadComprada),
@@ -71,6 +72,7 @@ export function mapApiToPedidoReposicionDetalle(raw: any): PedidoReposicionDetal
   return {
     ...base,
     items: Array.isArray(raw.items) ? raw.items.map(mapApiItem) : [],
+    traslados: Array.isArray(raw.traslados) ? raw.traslados : [],
     compras: Array.isArray(raw.compras) ? raw.compras.map(mapApiCompra) : [],
   };
 }

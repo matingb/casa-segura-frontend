@@ -12,7 +12,8 @@ const TIPOS = [
   { href: '/operaciones/nuevo/compra', title: 'Compra', description: 'Ingreso de mercadería de un proveedor.' },
   { href: '/operaciones/nuevo/venta', title: 'Venta', description: 'Salida de mercadería a un cliente.' },
   { href: '/operaciones/nuevo/traslado', title: 'Traslado', description: 'Movimiento de stock entre sucursales.' },
-  { href: '/operaciones/nuevo/movimiento', title: 'Movimiento financiero', description: 'Ingreso o egreso de dinero en una cuenta.' },
+  { href: '/operaciones/nuevo/movimiento', title: 'Movimiento', description: 'Movimiento de una cuenta o salida de stock.' },
+  { href: '/operaciones/nuevo/ajuste', title: 'Ajuste', description: 'Corrección de stock o dinero con motivo.' },
 ];
 
 export default function NuevaOperacionModal({ onClose }: NuevaOperacionModalProps) {

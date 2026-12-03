@@ -14,6 +14,8 @@ import {
 } from '../../../../../lib/types/PedidoReposicion';
 import { pedidoReposicionClient } from '../../../../../lib/api/pedido-reposicion.client';
 import { formatFecha, formatMonto } from '../../../../../lib/utils/formatters';
+import { useSucursales } from '../../../../../context/SucursalContext';
+import { etiquetaStock } from '../../../operaciones/_lib/estados';
 import styles from './PedidoReposicionDetalle.module.css';
 
 interface PedidoReposicionDetalleProps {
@@ -30,6 +32,7 @@ function getEstadoVariant(estado: string): 'success' | 'warning' | 'danger' | 'n
 
 export default function PedidoReposicionDetalle({ pedidoId }: PedidoReposicionDetalleProps) {
   const router = useRouter();
+  const { sucursales } = useSucursales();
   const [pedido, setPedido] = useState<PedidoDetalleType | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -251,6 +254,13 @@ export default function PedidoReposicionDetalle({ pedidoId }: PedidoReposicionDe
         </div>
 
         <div className={styles.actions}>
+          {itemsPendientes.length > 0 && ['pendiente', 'parcial'].includes(pedido.estado)
+            && sucursales.some((sucursal) => sucursal.activo && sucursal.id !== pedido.sucursalId) && (
+            <Button type="button" variant="secondary"
+              onClick={() => router.push(`/operaciones/nuevo/traslado?pedidoId=${encodeURIComponent(pedido.id)}`)}>
+              Generar traslado
+            </Button>
+          )}
           <Button
             type="button"
             variant="primary"
@@ -316,6 +326,17 @@ export default function PedidoReposicionDetalle({ pedidoId }: PedidoReposicionDe
           emptyMessage="Todavía no se registraron recepciones para este pedido."
         />
       </Card>
+      {Boolean(pedido.traslados?.length) && (
+        <Card title="Traslados vinculados">
+          <Table data={pedido.traslados ?? []} getRowKey={(traslado) => traslado.id}
+            columns={[
+              { key: 'numero', header: 'Número', render: (traslado) => traslado.numero },
+              { key: 'origen', header: 'Sucursal de origen', render: (traslado) => traslado.origen },
+              { key: 'etapa', header: 'Estado', render: (traslado) => traslado.cancelado ? 'Cancelado' : etiquetaStock('Traslado', undefined, traslado.etapa) },
+            ]}
+            onRowClick={(traslado) => router.push(`/operaciones/${traslado.id}`)} />
+        </Card>
+      )}
     </div>
   );
 }

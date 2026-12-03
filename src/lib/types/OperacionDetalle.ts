@@ -1,6 +1,7 @@
 export interface OperacionItem {
   id: string;
   productoId: string;
+  productoSucursalId?: string;
   productoCodigo: string;
   productoNombre: string;
   productoMarca?: string;
@@ -39,7 +40,32 @@ export interface CompraRecepcion {
   historica: boolean;
 }
 
+export interface DocumentoOperacion {
+  id: string;
+  numero: string;
+  clase: 'RECEPCION' | 'ENTREGA' | 'DESPACHO' | 'INGRESO_TRASLADO' | 'PAGO' | 'COBRO' | 'AJUSTE_STOCK';
+  fecha: string;
+  lineas: Array<{ nombre: string; cantidad?: number; monto?: number; motivo?: string; fecha?: string }>;
+  usuario_nombre?: string;
+  sucursal_nombre?: string;
+}
+
 export interface OperacionDetalle {
+  numero?: string;
+  esPresupuesto?: boolean;
+  operacionConvertidaId?: string;
+  revision?: number;
+  documentos?: DocumentoOperacion[];
+  acciones?: { editar: boolean; cancelar: boolean; convertir: boolean; despachar: boolean; recibir: boolean; registrar_pago?: boolean; registrar_stock?: boolean; ajustar?: boolean };
+  trasladoEtapa?: EtapaTraslado;
+  sucursalDestinoId?: string;
+  pedidoReposicionId?: string;
+  proveedorId?: string;
+  presupuestoOrigenId?: string;
+  presupuestoOrigenNumero?: string;
+  operacionRelacionadaId?: string;
+  operacionRelacionadaNumero?: string;
+  numeroComprobante?: string;
   id: string;
   fecha: string;
   cancelledAt?: string;
@@ -67,9 +93,10 @@ export interface OperacionDetalle {
   clienteRazonSocial?: string;
   sucursalDestinoNombre?: string;
   costoFlete?: number;
+  fletePendiente?: Array<{ cuenta_financiera_id: string; base_ars: number }>;
   movimientoTipo?: string;
   movimientoDescripcion?: string;
   items: OperacionItem[];
   cuentas: OperacionCuentaDistribucion[];
 }
-import type { EstadoFinanciero, EstadoStock } from './Operacion';
+import type { EstadoFinanciero, EstadoStock, EtapaTraslado } from './Operacion';

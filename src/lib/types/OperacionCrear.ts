@@ -42,7 +42,7 @@ export interface OperacionCuentaInput {
   montoUsd?: number;
 }
 
-export type OperacionCrearInput =
+export type OperacionCrearInput = (
   | {
       tipo: 'compra';
       fecha?: string;
@@ -93,10 +93,12 @@ export type OperacionCrearInput =
       traslado: {
         sucursalDestinoId: string;
         costoFleteArs?: number;
+        pedidoReposicionId?: string;
       };
     }
   | {
-      tipo: 'movimiento';
+      tipo: 'movimiento' | 'ajuste';
+      items?: OperacionItemInput[];
       sucursalId: string;
       fecha?: string;
       modoReparto?: ModoReparto;
@@ -108,4 +110,4 @@ export type OperacionCrearInput =
         montoArs?: number;
         montoUsd?: number;
       };
-    };
+    }) & { esPresupuesto?: boolean; operacionRelacionadaId?: string };

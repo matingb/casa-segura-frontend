@@ -34,9 +34,11 @@ function mapCuentaInputToApi(cuenta: OperacionCuentaInput) {
 export function mapOperacionCrearInputToApiBody(input: OperacionCrearInput): Record<string, unknown> {
   const base = {
     tipo: input.tipo,
+    ...(input.esPresupuesto ? { es_presupuesto: true } : {}),
     ...(input.tipo === 'compra' ? {} : { sucursal_id: input.sucursalId }),
     ...(input.tipo === 'venta' ? { cotizacion_version_catalogo: input.cotizacionVersionCatalogo } : {}),
     fecha: input.fecha,
+    ...(input.operacionRelacionadaId ? { operacion_relacionada_id: input.operacionRelacionadaId } : {}),
     registrar_finanzas_ahora:
       input.tipo === 'compra' || input.tipo === 'venta'
         ? input.registrarFinanzasAhora ?? true
@@ -91,11 +93,14 @@ export function mapOperacionCrearInputToApiBody(input: OperacionCrearInput): Rec
         traslado: {
           sucursal_destino_id: input.traslado.sucursalDestinoId,
           costo_flete_ars: input.traslado.costoFleteArs ?? null,
+          pedido_reposicion_id: input.traslado.pedidoReposicionId,
         },
       };
     case 'movimiento':
+    case 'ajuste':
       return {
         ...base,
+        ...(input.items?.length ? { items: input.items.map((item) => mapItemInputToApi(item)) } : {}),
         movimiento: {
           tipo: input.movimiento.tipo,
           descripcion: input.movimiento.descripcion ?? null,
@@ -109,6 +114,10 @@ export function mapOperacionCrearInputToApiBody(input: OperacionCrearInput): Rec
 export function mapApiOperacionToOperacion(apiData: any): Operacion {
   return {
     id: apiData.id,
+    numero: apiData.numero ?? undefined,
+    esPresupuesto: apiData.es_presupuesto === true,
+    operacionConvertidaId: apiData.operacion_convertida_id ?? undefined,
+    trasladoEtapa: apiData.traslado_etapa ?? undefined,
     sucursalId: apiData.sucursal_id ?? '',
     tipoId: apiData.tipo_id ?? '',
     tipoNombre: apiData.tipo_nombre ?? '',
@@ -144,6 +153,7 @@ export function mapApiOperacionDetalleToOperacionDetalle(raw: any): OperacionDet
         return {
           id: it.id,
           productoId: it.producto_id,
+          productoSucursalId: it.producto_sucursal_id ?? undefined,
           productoCodigo: it.producto_codigo ?? '',
           productoNombre: it.producto_nombre ?? '',
           productoMarca: it.producto_marca ?? '',
@@ -180,6 +190,21 @@ export function mapApiOperacionDetalleToOperacionDetalle(raw: any): OperacionDet
 
   return {
     id: raw.id,
+    numero: raw.numero ?? undefined,
+    esPresupuesto: raw.es_presupuesto === true,
+    operacionConvertidaId: raw.operacion_convertida_id ?? undefined,
+    revision: raw.revision,
+    acciones: raw.acciones,
+    documentos: raw.documentos,
+    trasladoEtapa: raw.traslado_etapa ?? undefined,
+    sucursalDestinoId: raw.sucursal_destino_id ?? undefined,
+    pedidoReposicionId: raw.pedido_reposicion_id ?? undefined,
+    proveedorId: raw.proveedor_id ?? undefined,
+    presupuestoOrigenId: raw.presupuesto_origen_id ?? undefined,
+    presupuestoOrigenNumero: raw.presupuesto_origen_numero ?? undefined,
+    operacionRelacionadaId: raw.operacion_relacionada_id ?? undefined,
+    operacionRelacionadaNumero: raw.operacion_relacionada_numero ?? undefined,
+    numeroComprobante: raw.venta_numero_comprobante ?? undefined,
     fecha: raw.fecha ?? '',
     cancelledAt: raw.cancelled_at ?? undefined,
     movimientosRegistrados: raw.movimientos_registrados === true,
@@ -216,6 +241,7 @@ export function mapApiOperacionDetalleToOperacionDetalle(raw: any): OperacionDet
     clienteNombre: raw.cliente_nombre ?? undefined,
     clienteRazonSocial: raw.cliente_razon_social ?? undefined,
     sucursalDestinoNombre: raw.sucursal_destino_nombre ?? undefined,
+    fletePendiente: raw.flete_pendiente,
     costoFlete: raw.traslado_costo_flete_ars ? Number(raw.traslado_costo_flete_ars) : undefined,
     movimientoTipo: raw.movimiento_tipo ?? undefined,
     movimientoDescripcion: raw.movimiento_descripcion ?? undefined,
@@ -330,6 +356,27 @@ export const operacionesClient = {
     }
     const json = await res.json();
     return mapApiOperacionDetalleToOperacionDetalle(json.data);
+  },
+
+  guardarCambios: async (id: string, revision: number, input: OperacionCrearInput, convertir: boolean): Promise<OperacionDetalle> => {
+    const res = await apiFetch(`/api/operaciones/${id}${convertir ? '/convertir' : ''}`, {
+      method: convertir ? 'POST' : 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...mapOperacionCrearInputToApiBody(input), revision }),
+    });
+    if (!res.ok) return errorCatalogo(res, 'No se pudo guardar la operación');
+    return mapApiOperacionDetalleToOperacionDetalle((await res.json()).data);
+  },
+
+  destinosTraslado: async (): Promise<Array<{ id: string; nombre: string }>> => {
+    const res = await apiFetch('/api/operaciones/destinos-traslado');
+    if (!res.ok) return errorCatalogo(res, 'No se pudieron cargar los destinos');
+    return (await res.json()).data;
+  },
+
+  confirmarTraslado: async (id: string, accion: 'despachar' | 'recibir'): Promise<void> => {
+    const res = await apiFetch(`/api/operaciones/${id}/traslado/${accion}`, { method: 'POST' });
+    if (!res.ok) return errorCatalogo(res, 'No se pudo confirmar el traslado');
   },
 
   cancelar: async (id: string): Promise<OperacionDetalle> => {

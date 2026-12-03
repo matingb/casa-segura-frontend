@@ -1,11 +1,15 @@
 'use client';
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import Input from '../../../../../components/ui/Input/Input';
 import Select from '../../../../../components/ui/Select/Select';
 import { useSucursales } from '../../../../../context/SucursalContext';
 import { OperacionItemInput } from '../../../../../lib/types/OperacionCrear';
-import { useOperacionCrear } from '../../_hooks/useOperacionCrear';
+import { operacionesClient } from '../../../../../lib/api/operaciones.client';
+import { pedidoReposicionClient } from '../../../../../lib/api/pedido-reposicion.client';
+import { stockClient } from '../../../../../lib/api/stock.client';
+import type { PedidoReposicionDetalle } from '../../../../../lib/types/PedidoReposicion';
+import { useOperacionCrear, type EdicionOperacion } from '../../_hooks/useOperacionCrear';
 import ItemsEditor from './ItemsEditor';
 import PagoEditor from './PagoEditor';
 import ResumenOperacion from './ResumenOperacion';
@@ -13,23 +17,71 @@ import OperacionFormLayout from './OperacionFormLayout';
 import { aCuentasInput, calcularPago, validarPago, FilaPago, ModoPagoElegido } from './pago';
 import styles from './OperacionFormLayout.module.css';
 
-export default function TrasladoForm() {
+export default function TrasladoForm({ edicion, pedidoId }: { edicion?: EdicionOperacion; pedidoId?: string }) {
   const { sucursales } = useSucursales();
-  const { submitting, error, crear } = useOperacionCrear();
+  const { submitting, error, crear } = useOperacionCrear(edicion);
+  const anterior = edicion?.operacion;
+  const [destinos, setDestinos] = useState<Array<{ id: string; nombre: string }>>([]);
+  const [pedido, setPedido] = useState<PedidoReposicionDetalle>();
+  const [errorDatos, setErrorDatos] = useState<string>();
+  const [errorProductos, setErrorProductos] = useState<string>();
+  const etiquetaAccion = edicion ? 'Guardar cambios' : 'Registrar traslado';
 
-  const [sucursalElegida, setSucursalElegida] = useState('');
-  const [sucursalDestinoId, setSucursalDestinoId] = useState('');
-  const [costoFleteArs, setCostoFleteArs] = useState('');
-  const [items, setItems] = useState<OperacionItemInput[]>([{ productoSucursalId: '', cantidad: 1 }]);
-  const [modoPago, setModoPago] = useState<ModoPagoElegido>('unica');
-  const [filasPago, setFilasPago] = useState<FilaPago[]>([]);
+  const [sucursalElegida, setSucursalElegida] = useState(anterior?.sucursalId ?? '');
+  const [destinoElegido, setSucursalDestinoId] = useState(anterior?.sucursalDestinoId ?? '');
+  const sucursalDestinoId = pedido?.sucursalId ?? destinoElegido;
+  const [costoFleteArs, setCostoFleteArs] = useState(anterior?.costoFlete?.toString() ?? '');
+  const [items, setItems] = useState<OperacionItemInput[]>(() => anterior?.items.map((item) => ({
+    productoSucursalId: item.productoSucursalId ?? '', cantidad: item.cantidad,
+  })) ?? [{ productoSucursalId: '', cantidad: 1 }]);
+  const [modoPago, setModoPago] = useState<ModoPagoElegido>((anterior?.fletePendiente?.length ?? 0) > 1 ? 'dividido' : 'unica');
+  const [filasPago, setFilasPago] = useState<FilaPago[]>(() => anterior?.fletePendiente?.map((fila) => ({
+    cuentaFinancieraId: fila.cuenta_financiera_id, baseArs: fila.base_ars,
+  })) ?? []);
   const [tasas, setTasas] = useState<Map<string, number>>(new Map());
   const [errores, setErrores] = useState<Record<string, string>>({});
 
   const handleTasasChange = useCallback((t: Map<string, number>) => setTasas(t), []);
 
   // Si hay sucursales disponibles, se selecciona la primera por defecto.
-  const sucursalId = sucursalElegida || (sucursales.length > 0 ? sucursales[0].id : '');
+  const sucursalId = sucursalElegida || sucursales.find((sucursal) => sucursal.activo && sucursal.id !== pedido?.sucursalId)?.id || '';
+
+  useEffect(() => {
+    let vigente = true;
+    void operacionesClient.destinosTraslado().then((data) => { if (vigente) setDestinos(data); })
+      .catch(() => { if (vigente) setErrorDatos('No se pudieron cargar las sucursales de destino.'); });
+    return () => { vigente = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!pedidoId) return;
+    let vigente = true;
+    void pedidoReposicionClient.obtenerPorId(pedidoId).then((data) => {
+      if (!vigente) return;
+      if (!data || !['pendiente', 'parcial'].includes(data.estado)) throw new Error('El pedido ya no está abierto.');
+      setPedido(data);
+    }).catch((cause: unknown) => {
+      if (vigente) setErrorDatos(cause instanceof Error ? cause.message : 'No se pudo cargar el pedido.');
+    });
+    return () => { vigente = false; };
+  }, [pedidoId]);
+
+  useEffect(() => {
+    if (!pedido || !sucursalId || sucursalId === pedido.sucursalId) return;
+    let vigente = true;
+    void stockClient.obtenerTodos({ sucursalId, operativo: true }).then((stock) => {
+      if (!vigente) return;
+      const productos = new Map(stock.map((fila) => [fila.productoId, fila.id]));
+      const lineas = pedido.items.flatMap((fila) => {
+        const cantidad = fila.cantidadPendiente ?? fila.cantidad;
+        const productoSucursalId = productos.get(fila.productoId);
+        return productoSucursalId && cantidad > 0 ? [{ productoSucursalId, cantidad }] : [];
+      });
+      setItems(lineas);
+      setErrorProductos(lineas.length ? undefined : 'El origen no tiene productos habilitados de este pedido.');
+    }).catch(() => { if (vigente) setErrorProductos('No se pudieron precargar los productos del origen.'); });
+    return () => { vigente = false; };
+  }, [pedido, sucursalId]);
 
   const fleteNumero = Number(costoFleteArs);
   const fleteValido = costoFleteArs === '' || Number.isFinite(fleteNumero);
@@ -50,7 +102,6 @@ export default function TrasladoForm() {
   );
 
   const mismaSucursal = Boolean(sucursalId && sucursalDestinoId && sucursalId === sucursalDestinoId);
-  const destinoNombre = sucursales.find((s) => s.id === sucursalDestinoId)?.nombre;
 
   /** Limpia el error de un campo apenas el usuario lo edita. */
   const limpiarError = useCallback((campo: string) => {
@@ -103,6 +154,7 @@ export default function TrasladoForm() {
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (submitting || (pedidoId && !pedido)) return;
 
     // El botón siempre está habilitado: al tocarlo se muestra lo que falta.
     const nuevos = validar();
@@ -117,6 +169,7 @@ export default function TrasladoForm() {
       cuentas: fleteArs > 0 ? aCuentasInput(pago) : [],
       traslado: {
         sucursalDestinoId,
+        pedidoReposicionId: pedidoId ?? anterior?.pedidoReposicionId,
         costoFleteArs: fleteArs > 0 ? fleteArs : undefined,
       },
     });
@@ -124,11 +177,11 @@ export default function TrasladoForm() {
 
   return (
     <OperacionFormLayout
-      titulo="Nuevo traslado"
-      error={error}
+      titulo={anterior ? `Editar ${anterior.numero ?? "traslado"}` : "Nuevo traslado"}
+      error={error ?? errorDatos ?? errorProductos}
       total={pago.total}
       etiquetaTotal="Costo del traslado"
-      etiquetaAccion="Registrar traslado"
+      etiquetaAccion={etiquetaAccion}
       submitting={submitting}
       onSubmit={handleSubmit}
       cabecera={
@@ -136,16 +189,18 @@ export default function TrasladoForm() {
           <div>
             <Select
               id="sucursalOrigen"
+              disabled={Boolean(edicion)}
               label="Sucursal origen"
               aria-required="true"
               value={sucursalId}
               onChange={(e) => {
                 limpiarError('sucursalId');
                 setSucursalElegida(e.target.value);
+                setItems([{ productoSucursalId: '', cantidad: 1 }]);
               }}
             >
               <option value="">Seleccionar sucursal origen</option>
-              {sucursales.map((s) => (
+              {sucursales.filter((sucursal) => sucursal.id !== pedido?.sucursalId).map((s) => (
                 <option key={s.id} value={s.id}>{s.nombre}</option>
               ))}
             </Select>
@@ -155,6 +210,7 @@ export default function TrasladoForm() {
           <div>
             <Select
               id="sucursalDestino"
+              disabled={Boolean(pedidoId || anterior?.pedidoReposicionId)}
               label="Sucursal destino"
               aria-required="true"
               value={sucursalDestinoId}
@@ -164,7 +220,7 @@ export default function TrasladoForm() {
               }}
             >
               <option value="">Seleccionar sucursal destino</option>
-              {sucursales.map((s) => (
+              {destinos.filter((sucursal) => sucursal.id !== sucursalId).map((s) => (
                 <option key={s.id} value={s.id}>{s.nombre}</option>
               ))}
             </Select>
@@ -196,7 +252,7 @@ export default function TrasladoForm() {
           recargos={pago.recargos}
           total={pago.total}
           etiquetaTotal="Costo del traslado"
-          etiquetaAccion="Registrar traslado"
+          etiquetaAccion={etiquetaAccion}
           submitting={submitting}
         />
       }
@@ -210,7 +266,7 @@ export default function TrasladoForm() {
           errores={errores}
           onCampoEditado={limpiarError}
           unidades={-unidades}
-          sucursalNombre={destinoNombre}
+          sucursalNombre={sucursales.find((sucursal) => sucursal.id === sucursalId)?.nombre}
         />
         {errores.items && <span className={styles.errorCampo}>{errores.items}</span>}
       </div>
@@ -228,7 +284,7 @@ export default function TrasladoForm() {
           etiquetaAccion="pagar"
           etiquetaDebita="Debita"
           politicaExceso="limitar"
-          titulo="Pago del flete"
+          titulo="Flete a pagar al despachar"
         />
       )}
     </OperacionFormLayout>

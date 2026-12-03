@@ -214,6 +214,48 @@ describe('Operaciones Forms - Valores por defecto', () => {
     });
   });
 
+  it('conserva las líneas al cambiar a presupuesto y guarda sin los impactos elegidos en el borrador', async () => {
+    const crear = vi.spyOn(operacionesClient, 'crear')
+      .mockResolvedValue(mapApiOperacionDetalleToOperacionDetalle({ id: 'pre-1', es_presupuesto: true }));
+    vi.mocked(proveedorClient.obtenerTodos).mockResolvedValue([
+      { id: 'prov-1', nombre: 'Proveedor Uno', cuit: '', email: '', telefono: '' },
+    ]);
+    vi.mocked(productoClient.obtenerTodos).mockResolvedValue([
+      { id: 'prod-1', codigo: 'CAM-1', nombre: 'Cámara', costoReposicionBase: 100 } as Producto,
+    ]);
+
+    try {
+      render(<CompraForm />);
+      const producto = await screen.findByPlaceholderText('Buscar producto...');
+      fireEvent.focus(producto);
+      fireEvent.mouseDown(screen.getByRole('option', { name: '[CAM-1] Cámara' }));
+      fireEvent.change(screen.getByLabelText('Cantidad de la fila 1'), { target: { value: '5' } });
+      fireEvent.change(screen.getByLabelText('Proveedor'), { target: { value: 'prov-1' } });
+      fireEvent.change(screen.getByLabelText('Guardar como'), { target: { value: 'presupuesto' } });
+      expect(screen.getByLabelText('Cantidad de la fila 1')).toHaveValue(5);
+      expect(screen.queryByRole('region', { name: 'Stock' })).not.toBeInTheDocument();
+
+      fireEvent.submit(producto.closest('form')!);
+      await waitFor(() => expect(crear).toHaveBeenCalledWith(expect.objectContaining({
+        tipo: 'compra', esPresupuesto: true, registrarFinanzasAhora: false, cuentas: [],
+        items: [expect.objectContaining({ productoId: 'prod-1', cantidad: 5 })],
+      })));
+    } finally {
+      crear.mockRestore();
+    }
+  });
+
+  it('excluye las cuentas desactivadas de un nuevo pago', async () => {
+    vi.mocked(cuentaFinancieraClient.obtenerTodas).mockResolvedValue([
+      mockCuentas[0], { ...mockCuentas[1], activa: false },
+    ]);
+    render(<PagoEditor
+      mercaderia={100} modo="unica" filas={[]} onModoChange={vi.fn()} onFilasChange={vi.fn()}
+    />);
+    expect(await screen.findByRole('button', { name: /efectivo/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /tarjeta/i })).not.toBeInTheDocument();
+  });
+
   describe('Pago e impacto por defecto', () => {
     it('no muestra los switches globales de pago ni stock en una compra', () => {
       render(<CompraForm />);

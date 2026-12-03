@@ -8,6 +8,7 @@ export interface PedidoReposicionItem {
   productoModelo?: string;
   cantidad: number;
   cantidadComprada?: number;
+  cantidadTrasladada?: number;
   cantidadPendiente?: number;
   cantidadDisponible?: number;
   costoReposicionArs?: number | null;
@@ -47,6 +48,7 @@ export interface PedidoReposicion {
 export interface PedidoReposicionDetalle extends PedidoReposicion {
   items: PedidoReposicionItem[];
   compras: PedidoReposicionCompraVinculada[];
+  traslados?: Array<{ id: string; numero: string; etapa: import('./Operacion').EtapaTraslado; origen: string; cancelado: boolean }>;
 }
 
 export interface PedidoReposicionCrearInput {

@@ -22,6 +22,8 @@ const STOCK_VACIO: StockItem[] = [];
 
 interface ItemsEditorProps {
   sucursalId?: string;
+  precioSoloLectura?: boolean;
+  ocultarImpacto?: boolean;
   items: OperacionItemInput[];
   onChange: (items: OperacionItemInput[]) => void;
   modo: 'compra' | 'venta' | 'traslado';
@@ -83,6 +85,8 @@ export function excedeStock(item: OperacionItemInput, stockItem?: StockItem): nu
 
 export default function ItemsEditor({
   sucursalId = '',
+  precioSoloLectura = false,
+  ocultarImpacto = false,
   items,
   onChange,
   modo,
@@ -189,7 +193,7 @@ export default function ItemsEditor({
   };
 
   /** Productos cargados por encima de su stock disponible. */
-  const excedidos = items
+  const excedidos = (ocultarImpacto ? [] : items)
     .map((item) => {
       const stockItem = productos.find((p) => p.id === item.productoSucursalId);
       return {
@@ -219,7 +223,7 @@ export default function ItemsEditor({
             <tr>
               <th scope="col" className={styles.colProducto}>Producto<MarcaObligatoria /></th>
               <th scope="col" className={styles.colNumero}>Cantidad<MarcaObligatoria /></th>
-              {!esCompra && <th scope="col" className={styles.colNumero}>Impactar ahora</th>}
+              {!esCompra && !ocultarImpacto && <th scope="col" className={styles.colNumero}>Entregar ahora</th>}
               <th scope="col" className={styles.colNumero}>
                 {modo === 'compra' ? 'Costo unit.' : 'Precio unit.'}
                 <MarcaObligatoria />
@@ -319,6 +323,7 @@ export default function ItemsEditor({
                       step="0.01"
                       aria-label={`${modo === 'compra' ? 'Costo' : 'Precio'} unitario de la fila ${index + 1}`}
                       aria-required="true"
+                      readOnly={precioSoloLectura}
                       value={unitario ?? ''}
                       onChange={(e) => {
                         onCampoEditado?.(`items.${index}.unitario`);
@@ -408,7 +413,7 @@ export default function ItemsEditor({
         </Button>
       )}
 
-      {unidades !== undefined && modo !== 'traslado' && (
+      {!ocultarImpacto && unidades !== undefined && modo !== 'traslado' && (
         <p className={styles.pieStock}>
           Stock:{' '}
           <span className={styles.pieStockValor}>

@@ -79,6 +79,7 @@ export default function PagoEditor({
   useEffect(() => {
     cuentaFinancieraClient
       .obtenerTodas()
+      .then((cuentas) => cuentas.filter((cuenta) => cuenta.activa !== false))
       .then(setCuentasDisponibles)
       .catch((err) => console.error('[PagoEditor] Error cargando cuentas:', err))
       .finally(() => setLoading(false));

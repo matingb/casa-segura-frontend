@@ -5,7 +5,7 @@ import Input from '../../../../../components/ui/Input/Input';
 import Select from '../../../../../components/ui/Select/Select';
 import { useSucursales } from '../../../../../context/SucursalContext';
 import { OperacionItemInput } from '../../../../../lib/types/OperacionCrear';
-import { useOperacionCrear } from '../../_hooks/useOperacionCrear';
+import { useOperacionCrear, type EdicionOperacion } from '../../_hooks/useOperacionCrear';
 import { clienteClient } from '../../../../../lib/api/cliente.client';
 import { Cliente } from '../../../../../lib/types/Cliente';
 import {
@@ -23,22 +23,33 @@ import { stockClient } from '../../../../../lib/api/stock.client';
 import Button from '../../../../../components/ui/Button/Button';
 import { useCotizacionSucursal } from '../../../../../lib/hooks/useCotizacionSucursal';
 
-export default function VentaForm() {
+export default function VentaForm({ edicion }: { edicion?: EdicionOperacion }) {
   const { sucursales } = useSucursales();
-  const { submitting, error, crear } = useOperacionCrear();
+  const { submitting, error, crear } = useOperacionCrear(edicion);
+  const anterior = edicion?.operacion;
+  const [presupuesto, setPresupuesto] = useState(false);
+  const [entregar, setEntregar] = useState(!edicion);
+  const soloGuardar = presupuesto || Boolean(edicion && !edicion.convertir);
+  const entregarAhora = !soloGuardar && entregar;
+  const etiquetaAccion = edicion?.convertir ? 'Convertir en venta'
+    : soloGuardar ? (presupuesto ? 'Guardar presupuesto' : 'Guardar cambios') : 'Registrar venta';
   const [versionCatalogo, setVersionCatalogo] = useState<string | undefined>(undefined);
   const [errorEvaluacion, setErrorEvaluacion] = useState<string | null>(null);
   const [evaluando, setEvaluando] = useState(false);
-  const [sucursalElegida, setSucursalElegida] = useState('');
-  const [clienteId, setClienteId] = useState('');
+  const [sucursalElegida, setSucursalElegida] = useState(anterior?.sucursalId ?? '');
+  const [clienteId, setClienteId] = useState(anterior?.clienteId ?? '');
   const [clientes, setClientes] = useState<Cliente[]>([]);
   const [evaluacionDescuentos, setEvaluacionDescuentos] = useState<EvaluacionOperacionResultado | null>(null);
-  const [numeroComprobante, setNumeroComprobante] = useState('');
-  const [descuentoArs, setDescuentoArs] = useState('');
-  const [items, setItems] = useState<OperacionItemInput[]>([
+  const [numeroComprobante, setNumeroComprobante] = useState(anterior?.numeroComprobante ?? '');
+  const [descuentoArs, setDescuentoArs] = useState(anterior?.descuento?.toString() ?? '');
+  const [items, setItems] = useState<OperacionItemInput[]>(() => anterior?.items.map((item) => ({
+    productoSucursalId: item.productoSucursalId ?? '', productoNombre: item.productoNombre,
+    cantidad: item.cantidad, cantidadImpactadaStock: item.cantidad, precioUnitArs: item.precioUnitario,
+    alicuotaIva: item.alicuotaIva, ivaArs: item.iva,
+  })) ?? [
     { productoSucursalId: '', cantidad: 1, cantidadImpactadaStock: 1 },
   ]);
-  const [modoPago, setModoPago] = useState<ModoPagoElegido>('unica');
+  const [modoPago, setModoPago] = useState<ModoPagoElegido>(edicion ? 'pendiente' : 'unica');
   const [filasPago, setFilasPago] = useState<FilaPago[]>([]);
   const [tasas, setTasas] = useState<Map<string, number>>(new Map());
   const [margenInvalido, setMargenInvalido] = useState(false);
@@ -68,10 +79,10 @@ export default function VentaForm() {
   }, [clientes, sucursalId]);
 
   useEffect(() => {
-    if (clienteId && clientes.length > 0 && !clientesSucursal.some((c) => c.id === clienteId)) {
+    if (!edicion && clienteId && clientes.length > 0 && !clientesSucursal.some((c) => c.id === clienteId)) {
       setClienteId('');
     }
-  }, [clienteId, clientes.length, clientesSucursal]);
+  }, [clienteId, clientes.length, clientesSucursal, edicion]);
   const { datos: cotizacion, recargar: recargarCotizacion, cargando: cargandoCotizacion } = useCotizacionSucursal(sucursalId);
   const cotizacionCambio = versionCatalogo !== undefined && cotizacion != null && versionCatalogo !== cotizacion.cotizacion_version;
 
@@ -87,7 +98,7 @@ export default function VentaForm() {
       .map((it) => ({
         productoSucursalId: it.productoSucursalId,
         cantidad: it.cantidad || 1,
-        precioManual: it.precioUnitArs,
+        precioManual: clienteId ? undefined : it.precioUnitArs,
       }));
 
     if (itemsValidos.length === 0) {
@@ -99,7 +110,7 @@ export default function VentaForm() {
     setEvaluando(true);
     const timer = setTimeout(() => {
       descuentoEngineClient
-        .evaluarOperacion(sucursalId, itemsValidos, clienteId || null, versionCatalogo ?? items.find(it => it.cotizacionVersionCatalogo)?.cotizacionVersionCatalogo)
+        .evaluarOperacion(sucursalId, itemsValidos, clienteId || null, versionCatalogo ?? items.find(it => it.cotizacionVersionCatalogo)?.cotizacionVersionCatalogo, true)
         .then((res) => {
           if (activo) {
             setEvaluacionDescuentos(res);
@@ -129,31 +140,11 @@ export default function VentaForm() {
     }
   }, [evaluacionDescuentos]);
 
-  // Aplica los precios sugeridos calculados en cascada para el cliente seleccionado
-  const aplicarPreciosSugeridos = useCallback(() => {
-    if (!evaluacionDescuentos?.items) return;
-    setItems((prev) =>
-      prev.map((it) => {
-        const match = evaluacionDescuentos.items.find(
-          (e) => e.productoSucursalId === it.productoSucursalId
-        );
-        if (match && match.precioSugerido > 0) {
-          return { ...it, precioUnitArs: match.precioSugerido };
-        }
-        return it;
-      })
-    );
-  }, [evaluacionDescuentos]);
-
-  const hayPreciosSugeridosDiferentes = useMemo(() => {
-    if (!evaluacionDescuentos?.items) return false;
-    return items.some((it) => {
-      const match = evaluacionDescuentos.items.find(
-        (e) => e.productoSucursalId === it.productoSucursalId
-      );
-      return match && it.precioUnitArs !== undefined && match.precioSugerido < it.precioUnitArs;
-    });
-  }, [items, evaluacionDescuentos]);
+  const itemsConPrecio = useMemo(() => {
+    if (!clienteId || evaluacionDescuentos?.cliente?.id !== clienteId) return items;
+    const precios = new Map(evaluacionDescuentos.items.map((fila) => [fila.productoSucursalId, fila.precioFinal]));
+    return items.map((item) => ({ ...item, precioUnitArs: precios.get(item.productoSucursalId) ?? item.precioUnitArs }));
+  }, [clienteId, evaluacionDescuentos, items]);
 
   const analisisMargenItems = useMemo(() => {
     if (!evaluacionDescuentos?.items) return undefined;
@@ -167,8 +158,8 @@ export default function VentaForm() {
   }, [items, evaluacionDescuentos]);
 
   const subtotal = useMemo(
-    () => items.reduce((sum, item) => sum + importeItem(item, 'venta'), 0),
-    [items]
+    () => itemsConPrecio.reduce((sum, item) => sum + importeItem(item, 'venta'), 0),
+    [itemsConPrecio]
   );
 
   const descuentoNumero = Number(descuentoArs);
@@ -182,20 +173,20 @@ export default function VentaForm() {
     () => calcularPago(mercaderia, filasPago, tasas, modoPago),
     [mercaderia, filasPago, tasas, modoPago]
   );
-  const registrarFinanzasAhora = modoPago !== 'pendiente';
+  const registrarFinanzasAhora = !soloGuardar && modoPago !== 'pendiente';
   const totalOperacion = registrarFinanzasAhora ? pago.total : mercaderia;
 
   // Sin un producto con importe cargado no hay monto que repartir entre cuentas.
-  const hayProductos = items.some(
+  const hayProductos = itemsConPrecio.some(
     (item) => item.productoSucursalId && (item.cantidad || 0) > 0 && (item.precioUnitArs ?? 0) > 0
   );
 
   const unidades = useMemo(
     () =>
-      items
+      (entregarAhora ? items : [])
         .filter((item) => Boolean(item.productoSucursalId))
         .reduce((sum, item) => sum + (item.cantidadImpactadaStock ?? item.cantidad ?? 0), 0),
-    [items]
+    [items, entregarAhora]
   );
 
   const sucursalNombre = sucursales.find((s) => s.id === sucursalId)?.nombre;
@@ -229,13 +220,13 @@ export default function VentaForm() {
     if (items.length === 0) {
       nuevos.items = 'Agregá al menos un producto.';
     } else {
-      items.forEach((item, i) => {
+      itemsConPrecio.forEach((item, i) => {
         if (!item.productoSucursalId) nuevos[`items.${i}.producto`] = 'Elegí un producto.';
         if (!item.cantidad || item.cantidad <= 0) {
           nuevos[`items.${i}.cantidad`] = 'Tiene que ser mayor a 0.';
         }
         const cantidadImpactada = item.cantidadImpactadaStock ?? item.cantidad;
-        if (!Number.isInteger(cantidadImpactada) || cantidadImpactada < 0 || cantidadImpactada > item.cantidad) {
+        if (entregarAhora && (!Number.isInteger(cantidadImpactada) || cantidadImpactada < 0 || cantidadImpactada > item.cantidad)) {
           nuevos[`items.${i}.impactoStock`] = 'Debe ser un entero entre 0 y la cantidad.';
         }
         if (item.precioUnitArs === undefined || item.precioUnitArs <= 0) {
@@ -266,6 +257,7 @@ export default function VentaForm() {
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (submitting) return;
 
     // El botón siempre está habilitado: al tocarlo se muestra lo que falta.
     const nuevos = validar();
@@ -274,11 +266,12 @@ export default function VentaForm() {
 
     await crear({
       tipo: 'venta',
+      ...(presupuesto ? { esPresupuesto: true } : {}),
       sucursalId,
       cotizacionVersionCatalogo: versionCatalogo,
       registrarFinanzasAhora,
       modoReparto: 'monto',
-      items,
+      items: itemsConPrecio.map((item) => entregarAhora ? item : { ...item, cantidadImpactadaStock: 0 }),
       cuentas: registrarFinanzasAhora ? aCuentasInput(pago) : [],
       venta: {
         clienteId: clienteId || undefined,
@@ -292,11 +285,11 @@ export default function VentaForm() {
 
   return (
     <OperacionFormLayout
-      titulo="Nueva venta"
+      titulo={anterior ? `${edicion?.convertir ? "Convertir" : "Editar"} ${anterior.numero ?? "venta"}` : "Nueva venta"}
       error={error}
       total={totalOperacion}
       etiquetaTotal="Total a cobrar"
-      etiquetaAccion="Registrar venta"
+      etiquetaAccion={etiquetaAccion}
       submitting={submitting}
       onSubmit={handleSubmit}
       cabecera={
@@ -321,6 +314,7 @@ export default function VentaForm() {
           <div>
             <Select
               id="sucursal"
+              disabled={Boolean(edicion)}
               label="Sucursal"
               aria-required="true"
               value={sucursalId}
@@ -342,7 +336,15 @@ export default function VentaForm() {
               id="cliente"
               label="Cliente (opcional)"
               value={clienteId}
-              onChange={(e) => setClienteId(e.target.value)}
+              onChange={(e) => {
+                if (clienteId && !e.target.value) {
+                  void stockClient.obtenerTodos({ operativo: true, sucursalId }).then((stock) => {
+                    const precios = new Map(stock.map((fila) => [fila.id, fila.precioVentaArs]));
+                    setItems((actual) => actual.map((item) => ({ ...item, precioUnitArs: precios.get(item.productoSucursalId) ?? undefined })));
+                  }).catch(() => setErrorEvaluacion('No se pudo recargar el precio base de los productos.'));
+                }
+                setClienteId(e.target.value);
+              }}
             >
               <option value="">Consumidor Final (Sin cliente)</option>
               {clientesSucursal.map((c) => (
@@ -399,7 +401,7 @@ export default function VentaForm() {
             total={totalOperacion}
             etiquetaTotal="Total a cobrar"
             lineasExtra={descuento > 0 ? [{ etiqueta: 'Descuento adicional', valor: descuento, negativo: true }] : []}
-            etiquetaAccion="Registrar venta"
+            etiquetaAccion={etiquetaAccion}
             submitting={submitting}
           />
           {evaluacionDescuentos?.resumen.gananciaTotalEstimada != null && (
@@ -435,45 +437,17 @@ export default function VentaForm() {
       }
     >
       <div>
-        {/* Banner: Descuentos disponibles para aplicar */}
-        {hayPreciosSugeridosDiferentes && (
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              flexWrap: 'wrap',
-              gap: '0.5rem',
-              padding: '0.6rem 0.85rem',
-              marginBottom: '0.75rem',
-              borderRadius: '8px',
-              background: 'rgba(99, 102, 241, 0.08)',
-              border: '1px solid rgba(99, 102, 241, 0.25)',
-              color: '#3730a3',
-              fontSize: '0.84rem',
-            }}
-          >
-            <span>
-              🏷️ <strong>Descuentos disponibles:</strong> El cliente tiene descuentos configurados para los productos cargados.
-            </span>
-            <button
-              type="button"
-              onClick={aplicarPreciosSugeridos}
-              style={{
-                padding: '0.3rem 0.75rem',
-                borderRadius: '6px',
-                background: '#4f46e5',
-                color: '#ffffff',
-                border: 'none',
-                fontSize: '0.8rem',
-                fontWeight: 600,
-                cursor: 'pointer',
-              }}
-            >
-              Aplicar precios con descuento
-            </button>
-          </div>
-        )}
+        {!edicion && <Select label="Guardar como" value={presupuesto ? 'presupuesto' : 'operacion'}
+          onChange={(event) => setPresupuesto(event.target.value === 'presupuesto')}>
+          <option value="operacion">Venta</option>
+          <option value="presupuesto">Presupuesto</option>
+        </Select>}
+
+        {!soloGuardar && <Select label="Entrega" value={entregar ? 'ahora' : 'pendiente'}
+          onChange={(event) => setEntregar(event.target.value === 'ahora')}>
+          <option value="ahora">Entregar ahora</option>
+          <option value="pendiente">Sin entregar</option>
+        </Select>}
 
         {/* Banner: Tope de margen aplicado */}
         {evaluacionDescuentos?.resumen.hayTopeAplicado && (
@@ -523,7 +497,9 @@ export default function VentaForm() {
 
         <ItemsEditor
           sucursalId={sucursalId}
-          items={items}
+          items={itemsConPrecio}
+          precioSoloLectura={Boolean(clienteId)}
+          ocultarImpacto={!entregarAhora}
           onChange={setItems}
           modo="venta"
           onMargenInvalidoChange={handleMargenInvalidoChange}
@@ -537,7 +513,7 @@ export default function VentaForm() {
         {errores.margen && <div className={styles.errorBanner}>{errores.margen}</div>}
       </div>
 
-      <PagoEditor
+      {!soloGuardar && <PagoEditor
         mercaderia={mercaderia}
         modo={modoPago}
         onModoChange={setModoPago}
@@ -552,7 +528,7 @@ export default function VentaForm() {
         detallePendiente="La venta queda pendiente de cobro."
         habilitado={hayProductos}
         politicaExceso="limitar"
-      />
+      />}
     </OperacionFormLayout>
   );
 }

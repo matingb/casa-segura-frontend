@@ -81,3 +81,27 @@
   animation: spin 0.7s linear infinite;
 }
 
+
+@media print {
+  .shell:has([data-impresion-operacion]) {
+    display: block;
+    height: auto;
+    overflow: visible;
+    background: #fff;
+    color: #000;
+  }
+
+  .shell:has([data-impresion-operacion]) > :not(.contentArea),
+  .shell:has([data-impresion-operacion]) .topbar {
+    display: none;
+  }
+
+  .shell:has([data-impresion-operacion]) .contentArea {
+    display: block;
+    overflow: visible;
+  }
+
+  .shell:has([data-impresion-operacion]) .main {
+    padding: 0;
+  }
+}

@@ -7,7 +7,7 @@ import { useSucursales } from '../../../../../context/SucursalContext';
 import { proveedorClient, Proveedor } from '../../../../../lib/api/proveedor.client';
 import { pedidoReposicionClient } from '../../../../../lib/api/pedido-reposicion.client';
 import { CompraStockDestino, OperacionItemInput } from '../../../../../lib/types/OperacionCrear';
-import { useOperacionCrear } from '../../_hooks/useOperacionCrear';
+import { useOperacionCrear, type EdicionOperacion } from '../../_hooks/useOperacionCrear';
 import ItemsEditor, { importeItem } from './ItemsEditor';
 import PagoEditor from './PagoEditor';
 import StockCompraEditor from './StockCompraEditor';
@@ -18,25 +18,34 @@ import { aCuentasInput, calcularPago, validarPago, FilaPago, ModoPagoElegido } f
 import styles from './OperacionFormLayout.module.css';
 
 interface CompraFormProps {
+  edicion?: EdicionOperacion;
   pedidoId?: string;
   itemIds?: string[];
 }
 
-export default function CompraForm({ pedidoId, itemIds }: CompraFormProps) {
-  const { submitting, error, crear } = useOperacionCrear();
+export default function CompraForm({ pedidoId, itemIds, edicion }: CompraFormProps) {
+  const { submitting, error, crear } = useOperacionCrear(edicion);
+  const anterior = edicion?.operacion;
+  const [presupuesto, setPresupuesto] = useState(false);
+  const soloGuardar = presupuesto || Boolean(edicion && !edicion.convertir);
+  const etiquetaAccion = edicion?.convertir ? 'Convertir en compra'
+    : soloGuardar ? (presupuesto ? 'Guardar presupuesto' : 'Guardar cambios') : 'Registrar compra';
   const { sucursales, isLoading: cargandoSucursales, error: errorSucursales } = useSucursales();
 
   const [proveedores, setProveedores] = useState<Proveedor[]>([]);
-  const [proveedorId, setProveedorId] = useState('');
-  const [numeroRemito, setNumeroRemito] = useState('');
-  const [numeroFactura, setNumeroFactura] = useState('');
-  const [items, setItems] = useState<OperacionItemInput[]>([
+  const [proveedorId, setProveedorId] = useState(anterior?.proveedorId ?? '');
+  const [numeroRemito, setNumeroRemito] = useState(anterior?.numeroRemito ?? '');
+  const [numeroFactura, setNumeroFactura] = useState(anterior?.numeroFactura ?? '');
+  const [items, setItems] = useState<OperacionItemInput[]>(() => anterior?.items.map((item) => ({
+    productoSucursalId: '', productoId: item.productoId, productoNombre: item.productoNombre,
+    cantidad: item.cantidad, costoUnitArs: item.costoUnitario, alicuotaIva: item.alicuotaIva, ivaArs: item.iva,
+  })) ?? [
     { productoSucursalId: '', productoId: '', cantidad: 1 },
   ]);
   const [modoStock, setModoStock] = useState<ModoStockCompra>('pendiente');
   const [sucursalUnica, setSucursalUnica] = useState('');
   const [pedidoDestino, setPedidoDestino] = useState<{ id: string; sucursalId: string; productos: Set<string> }>();
-  const [modoPago, setModoPago] = useState<ModoPagoElegido>('unica');
+  const [modoPago, setModoPago] = useState<ModoPagoElegido>(edicion ? 'pendiente' : 'unica');
   const [filasPago, setFilasPago] = useState<FilaPago[]>([]);
   const [tasas, setTasas] = useState<Map<string, number>>(new Map());
   const [errores, setErrores] = useState<Record<string, string>>({});
@@ -106,7 +115,7 @@ export default function CompraForm({ pedidoId, itemIds }: CompraFormProps) {
     () => calcularPago(mercaderia, filasPago, tasas, modoPago),
     [mercaderia, filasPago, tasas, modoPago]
   );
-  const registrarFinanzasAhora = modoPago !== 'pendiente';
+  const registrarFinanzasAhora = !soloGuardar && modoPago !== 'pendiente';
   const totalOperacion = registrarFinanzasAhora ? pago.total : mercaderia;
 
   // Sin un producto con importe cargado no hay monto que repartir entre cuentas.
@@ -135,7 +144,6 @@ export default function CompraForm({ pedidoId, itemIds }: CompraFormProps) {
     const nuevos: Record<string, string> = {};
 
     if (!proveedorId) nuevos.proveedorId = 'Elegí un proveedor.';
-    if (!numeroRemito.trim()) nuevos.numeroRemito = 'Ingresá el número de remito.';
 
     if (items.length === 0) {
       nuevos.items = 'Agregá al menos un producto.';
@@ -173,7 +181,7 @@ export default function CompraForm({ pedidoId, itemIds }: CompraFormProps) {
     // El botón siempre está habilitado: al tocarlo se muestra lo que falta.
     const nuevos = validar();
     const stock = resolverStockCompra({
-      modo: modoStock,
+      modo: soloGuardar ? 'pendiente' : modoStock,
       sucursalUnica,
       items,
       sucursales: new Set(sucursalesActivas.map(({ id }) => id)),
@@ -185,6 +193,7 @@ export default function CompraForm({ pedidoId, itemIds }: CompraFormProps) {
 
     await crear({
       tipo: 'compra',
+      ...(presupuesto ? { esPresupuesto: true } : {}),
       recepciones: stock.recepciones,
       registrarFinanzasAhora,
       modoReparto: 'monto',
@@ -202,15 +211,20 @@ export default function CompraForm({ pedidoId, itemIds }: CompraFormProps) {
 
   return (
     <OperacionFormLayout
-      titulo="Nueva compra"
+      titulo={anterior ? `${edicion?.convertir ? "Convertir" : "Editar"} ${anterior.numero ?? "compra"}` : "Nueva compra"}
       error={error ?? pedidoInfoError}
       total={totalOperacion}
       etiquetaTotal="Total a pagar"
-      etiquetaAccion="Registrar compra"
+      etiquetaAccion={etiquetaAccion}
       submitting={submitting}
       onSubmit={handleSubmit}
       cabecera={
         <>
+          {!edicion && <Select label="Guardar como" value={presupuesto ? 'presupuesto' : 'operacion'}
+            onChange={(event) => setPresupuesto(event.target.value === 'presupuesto')}>
+            <option value="operacion">Compra</option>
+            <option value="presupuesto">Presupuesto</option>
+          </Select>}
           <div>
             <Select
               label="Proveedor"
@@ -232,7 +246,7 @@ export default function CompraForm({ pedidoId, itemIds }: CompraFormProps) {
           <div>
             <Input
               label="Número de remito"
-            aria-required="true"
+              placeholder="Opcional"
               value={numeroRemito}
               onChange={(e) => {
                 limpiarError('numeroRemito');
@@ -255,7 +269,7 @@ export default function CompraForm({ pedidoId, itemIds }: CompraFormProps) {
           recargos={pago.recargos}
           total={totalOperacion}
           etiquetaTotal="Total a pagar"
-          etiquetaAccion="Registrar compra"
+          etiquetaAccion={etiquetaAccion}
           submitting={submitting}
         />
       }
@@ -277,7 +291,7 @@ export default function CompraForm({ pedidoId, itemIds }: CompraFormProps) {
         {errores.items && <span className={styles.errorCampo}>{errores.items}</span>}
       </div>
 
-      <StockCompraEditor
+      {!soloGuardar && <StockCompraEditor
         items={items}
         sucursales={sucursalesActivas}
         cargandoSucursales={cargandoSucursales}
@@ -294,9 +308,9 @@ export default function CompraForm({ pedidoId, itemIds }: CompraFormProps) {
           setSucursalUnica(sucursalId);
         }}
         onDestinosChange={cambiarDestinos}
-      />
+      />}
 
-      <PagoEditor
+      {!soloGuardar && <PagoEditor
         mercaderia={mercaderia}
         modo={modoPago}
         onModoChange={setModoPago}
@@ -311,7 +325,7 @@ export default function CompraForm({ pedidoId, itemIds }: CompraFormProps) {
         detallePendiente="La compra queda pendiente de pago."
         habilitado={hayProductos}
         politicaExceso="permitir"
-      />
+      />}
     </OperacionFormLayout>
   );
 }

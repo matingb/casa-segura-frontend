@@ -14,6 +14,7 @@ import Pagination from '../../../../../components/ui/Pagination/Pagination';
 import { Operacion } from '../../../../../lib/types/Operacion';
 import { useOperacionesFiltrado } from '../../_hooks/useOperacionesFiltrado';
 import { formatFecha, formatMonto } from '../../../../../lib/utils/formatters';
+import { etiquetaStock } from '../../_lib/estados';
 import NuevaOperacionModal from '../NuevaOperacionModal/NuevaOperacionModal';
 import styles from './OperacionesCatalogo.module.css';
 
@@ -109,10 +110,16 @@ export default function OperacionesCatalogo() {
       { value: 'activas', label: 'Activas' },
       { value: 'canceladas', label: 'Canceladas' },
       { value: 'todas', label: 'Todas' },
+      { value: 'presupuestos', label: 'Presupuestos' },
     ] },
   ];
 
   const columns: TableColumn<Operacion>[] = [
+    {
+      key: 'numero',
+      header: 'Número',
+      render: (op) => <span>{op.numero ?? op.id.slice(0, 8)}{op.operacionConvertidaId && <Badge variant="success">Convertido</Badge>}</span>,
+    },
     {
       key: 'tipo',
       header: 'Tipo',
@@ -150,7 +157,7 @@ export default function OperacionesCatalogo() {
       key: 'estadoStock',
       header: 'Estado de stock',
       render: (op) => op.estadoStock ? (
-        <Badge variant={estadoStockVariant(op.estadoStock)}>{op.estadoStock}</Badge>
+        <Badge variant={estadoStockVariant(op.estadoStock)}>{etiquetaStock(op.tipoNombre, op.estadoStock, op.trasladoEtapa)}</Badge>
       ) : '—',
     },
     {
@@ -207,7 +214,7 @@ export default function OperacionesCatalogo() {
           <FilterBar
             search={search}
             onSearchChange={onSearchChange}
-            searchPlaceholder="Buscar por usuario..."
+            searchPlaceholder="Buscar por número o usuario…"
             fields={filterFields}
             filters={filters}
             onFilterChange={onFilterChange}

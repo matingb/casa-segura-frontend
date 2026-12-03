@@ -5,6 +5,7 @@ import { apiFetch } from '../apiFetch';
 export function mapApiToCuentaFinanciera(raw: any): CuentaFinanciera {
   return {
     id:              raw.id,
+    activa:          raw.activa !== false,
     nombre:          raw.nombre ?? '',
     saldoInicial:    raw.saldo_inicial  !== undefined ? Number(raw.saldo_inicial)  : 0,
     saldoActual:     raw.saldo_actual   !== undefined ? Number(raw.saldo_actual)   : 0,
@@ -118,6 +119,7 @@ export const cuentaFinancieraClient = {
     id: string,
     data: {
       nombre?: string;
+      activa?: boolean;
       saldo_inicial?: number;
       porcentaje_extra?: number;
     }
