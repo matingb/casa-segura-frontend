@@ -14,6 +14,7 @@ import {
 } from '../../../../../lib/api/descuento-engine.client';
 import { formatARS } from '../../../../../lib/utils/formatters';
 import ItemsEditor, { importeItem } from './ItemsEditor';
+import EntregaVentaEditor, { type ModoEntregaVenta } from './EntregaVentaEditor';
 import PagoEditor from './PagoEditor';
 import ResumenOperacion from './ResumenOperacion';
 import OperacionFormLayout from './OperacionFormLayout';
@@ -28,9 +29,8 @@ export default function VentaForm({ edicion }: { edicion?: EdicionOperacion }) {
   const { submitting, error, crear } = useOperacionCrear(edicion);
   const anterior = edicion?.operacion;
   const [presupuesto, setPresupuesto] = useState(false);
-  const [entregar, setEntregar] = useState(!edicion);
+  const [modoEntrega, setModoEntrega] = useState<ModoEntregaVenta>(edicion ? 'pendiente' : 'completa');
   const soloGuardar = presupuesto || Boolean(edicion && !edicion.convertir);
-  const entregarAhora = !soloGuardar && entregar;
   const etiquetaAccion = edicion?.convertir ? 'Convertir en venta'
     : soloGuardar ? (presupuesto ? 'Guardar presupuesto' : 'Guardar cambios') : 'Registrar venta';
   const [versionCatalogo, setVersionCatalogo] = useState<string | undefined>(undefined);
@@ -44,10 +44,10 @@ export default function VentaForm({ edicion }: { edicion?: EdicionOperacion }) {
   const [descuentoArs, setDescuentoArs] = useState(anterior?.descuento?.toString() ?? '');
   const [items, setItems] = useState<OperacionItemInput[]>(() => anterior?.items.map((item) => ({
     productoSucursalId: item.productoSucursalId ?? '', productoNombre: item.productoNombre,
-    cantidad: item.cantidad, cantidadImpactadaStock: item.cantidad, precioUnitArs: item.precioUnitario,
+    cantidad: item.cantidad, precioUnitArs: item.precioUnitario,
     alicuotaIva: item.alicuotaIva, ivaArs: item.iva,
   })) ?? [
-    { productoSucursalId: '', cantidad: 1, cantidadImpactadaStock: 1 },
+    { productoSucursalId: '', cantidad: 1 },
   ]);
   const [modoPago, setModoPago] = useState<ModoPagoElegido>(edicion ? 'pendiente' : 'unica');
   const [filasPago, setFilasPago] = useState<FilaPago[]>([]);
@@ -181,13 +181,10 @@ export default function VentaForm({ edicion }: { edicion?: EdicionOperacion }) {
     (item) => item.productoSucursalId && (item.cantidad || 0) > 0 && (item.precioUnitArs ?? 0) > 0
   );
 
-  const unidades = useMemo(
-    () =>
-      (entregarAhora ? items : [])
-        .filter((item) => Boolean(item.productoSucursalId))
-        .reduce((sum, item) => sum + (item.cantidadImpactadaStock ?? item.cantidad ?? 0), 0),
-    [items, entregarAhora]
-  );
+  const cantidadesEntrega = items.map((item) => {
+    if (soloGuardar || modoEntrega === 'pendiente') return 0;
+    return modoEntrega === 'completa' ? item.cantidad : item.cantidadImpactadaStock ?? item.cantidad;
+  });
 
   const sucursalNombre = sucursales.find((s) => s.id === sucursalId)?.nombre;
 
@@ -222,11 +219,12 @@ export default function VentaForm({ edicion }: { edicion?: EdicionOperacion }) {
     } else {
       itemsConPrecio.forEach((item, i) => {
         if (!item.productoSucursalId) nuevos[`items.${i}.producto`] = 'Elegí un producto.';
-        if (!item.cantidad || item.cantidad <= 0) {
-          nuevos[`items.${i}.cantidad`] = 'Tiene que ser mayor a 0.';
+        if (!Number.isInteger(item.cantidad) || item.cantidad <= 0) {
+          nuevos[`items.${i}.cantidad`] = 'Ingresá un entero mayor a 0.';
         }
-        const cantidadImpactada = item.cantidadImpactadaStock ?? item.cantidad;
-        if (entregarAhora && (!Number.isInteger(cantidadImpactada) || cantidadImpactada < 0 || cantidadImpactada > item.cantidad)) {
+        const cantidadImpactada = cantidadesEntrega[i];
+        if (!soloGuardar && modoEntrega === 'porProducto'
+          && (!Number.isInteger(cantidadImpactada) || cantidadImpactada < 0 || cantidadImpactada > item.cantidad)) {
           nuevos[`items.${i}.impactoStock`] = 'Debe ser un entero entre 0 y la cantidad.';
         }
         if (item.precioUnitArs === undefined || item.precioUnitArs <= 0) {
@@ -271,7 +269,7 @@ export default function VentaForm({ edicion }: { edicion?: EdicionOperacion }) {
       cotizacionVersionCatalogo: versionCatalogo,
       registrarFinanzasAhora,
       modoReparto: 'monto',
-      items: itemsConPrecio.map((item) => entregarAhora ? item : { ...item, cantidadImpactadaStock: 0 }),
+      items: itemsConPrecio.map((item, i) => ({ ...item, cantidadImpactadaStock: cantidadesEntrega[i] })),
       cuentas: registrarFinanzasAhora ? aCuentasInput(pago) : [],
       venta: {
         clienteId: clienteId || undefined,
@@ -310,86 +308,101 @@ export default function VentaForm({ edicion }: { edicion?: EdicionOperacion }) {
             }}>Actualizar precios de catálogo y revisar</Button>
             <p>Esta acción reemplaza los unitarios cargados con los precios actuales de sucursal. Revisalos antes de registrar.</p>
           </div>}
-          {errores.cotizacion && <p role="alert">{errores.cotizacion}</p>}
-          <div>
-            <Select
-              id="sucursal"
-              disabled={Boolean(edicion)}
-              label="Sucursal"
-              aria-required="true"
-              value={sucursalId}
-              onChange={(e) => {
-                limpiarError('sucursalId');
-                setSucursalElegida(e.target.value);
-              }}
-            >
-              <option value="">Seleccionar sucursal</option>
-              {sucursales.map((s) => (
-                <option key={s.id} value={s.id}>{s.nombre}</option>
-              ))}
-            </Select>
-            {errores.sucursalId && <span className={styles.errorCampo}>{errores.sucursalId}</span>}
-          </div>
+          {errores.cotizacion && <p className={styles.campoAncho} role="alert">{errores.cotizacion}</p>}
+          <div className={styles.cabeceraVenta}>
+            <div className={styles.camposVenta}>
+              <div>
+                <Select
+                  id="sucursal"
+                  disabled={Boolean(edicion)}
+                  label="Sucursal"
+                  aria-required="true"
+                  value={sucursalId}
+                  onChange={(e) => {
+                    limpiarError('sucursalId');
+                    setSucursalElegida(e.target.value);
+                  }}
+                >
+                  <option value="">Seleccionar sucursal</option>
+                  {sucursales.map((s) => (
+                    <option key={s.id} value={s.id}>{s.nombre}</option>
+                  ))}
+                </Select>
+                {errores.sucursalId && <span className={styles.errorCampo}>{errores.sucursalId}</span>}
+              </div>
 
-          <div>
-            <Select
-              id="cliente"
-              label="Cliente (opcional)"
-              value={clienteId}
-              onChange={(e) => {
-                if (clienteId && !e.target.value) {
-                  void stockClient.obtenerTodos({ operativo: true, sucursalId }).then((stock) => {
-                    const precios = new Map(stock.map((fila) => [fila.id, fila.precioVentaArs]));
-                    setItems((actual) => actual.map((item) => ({ ...item, precioUnitArs: precios.get(item.productoSucursalId) ?? undefined })));
+              <div>
+                <Select
+                  id="cliente"
+                  label="Cliente (opcional)"
+                  value={clienteId}
+                  onChange={(e) => {
+                    if (clienteId && !e.target.value) {
+                      void stockClient.obtenerTodos({ operativo: true, sucursalId }).then((stock) => {
+                        const precios = new Map(stock.map((fila) => [fila.id, fila.precioVentaArs]));
+                        setItems((actual) => actual.map((item) => ({ ...item, precioUnitArs: precios.get(item.productoSucursalId) ?? undefined })));
                   }).catch(() => setErrorEvaluacion('No se pudo recargar el precio base de los productos.'));
-                }
-                setClienteId(e.target.value);
-              }}
-            >
-              <option value="">Consumidor Final (Sin cliente)</option>
-              {clientesSucursal.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.razonSocial ? `${c.razonSocial} (${c.nombre})` : c.nombre}
-                  {c.descuentoPorcentaje ? ` [${c.descuentoPorcentaje}% desc.]` : ''}
-                </option>
-              ))}
-            </Select>
-            {evaluacionDescuentos?.cliente && (
-              <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', marginTop: '0.3rem' }}>
-                {evaluacionDescuentos.cliente.regionNombre && (
-                  <span style={{ fontSize: '0.72rem', background: 'rgba(99, 102, 241, 0.08)', color: '#4338ca', padding: '0.12rem 0.45rem', borderRadius: '4px', border: '1px solid rgba(99, 102, 241, 0.2)' }}>
-                    📍 Región: {evaluacionDescuentos.cliente.regionNombre} (-{evaluacionDescuentos.cliente.regionDescuento}%)
-                  </span>
-                )}
-                {evaluacionDescuentos.cliente.descuentoHabitual != null && evaluacionDescuentos.cliente.descuentoHabitual > 0 && (
-                  <span style={{ fontSize: '0.72rem', background: 'rgba(16, 185, 129, 0.08)', color: '#047857', padding: '0.12rem 0.45rem', borderRadius: '4px', border: '1px solid rgba(16, 185, 129, 0.2)' }}>
-                    ⭐ Habitual: -{evaluacionDescuentos.cliente.descuentoHabitual}%
-                  </span>
+                    }
+                    setClienteId(e.target.value);
+                  }}
+                >
+                  <option value="">Consumidor Final (Sin cliente)</option>
+                  {clientesSucursal.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.razonSocial ? `${c.razonSocial} (${c.nombre})` : c.nombre}
+                      {c.descuentoPorcentaje ? ` [${c.descuentoPorcentaje}% desc.]` : ''}
+                    </option>
+                  ))}
+                </Select>
+                {evaluacionDescuentos?.cliente && (
+                  <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', marginTop: '0.3rem' }}>
+                    {evaluacionDescuentos.cliente.regionNombre && (
+                      <span style={{ fontSize: '0.72rem', background: 'rgba(99, 102, 241, 0.08)', color: '#4338ca', padding: '0.12rem 0.45rem', borderRadius: '4px', border: '1px solid rgba(99, 102, 241, 0.2)' }}>
+                        📍 Región: {evaluacionDescuentos.cliente.regionNombre} (-{evaluacionDescuentos.cliente.regionDescuento}%)
+                      </span>
+                    )}
+                    {evaluacionDescuentos.cliente.descuentoHabitual != null && evaluacionDescuentos.cliente.descuentoHabitual > 0 && (
+                      <span style={{ fontSize: '0.72rem', background: 'rgba(16, 185, 129, 0.08)', color: '#047857', padding: '0.12rem 0.45rem', borderRadius: '4px', border: '1px solid rgba(16, 185, 129, 0.2)' }}>
+                        ⭐ Habitual: -{evaluacionDescuentos.cliente.descuentoHabitual}%
+                      </span>
+                    )}
+                  </div>
                 )}
               </div>
-            )}
-          </div>
 
-          <Input
-            label={<>Número de comprobante <span className={styles.campoOpcional}>(opcional)</span></>}
-            value={numeroComprobante}
-            onChange={(e) => setNumeroComprobante(e.target.value)}
-          />
+              <Input
+                label={<>N.º de comprobante <span className={styles.campoOpcional}>(opcional)</span></>}
+                value={numeroComprobante}
+                onChange={(e) => setNumeroComprobante(e.target.value)}
+              />
 
-          <div>
-            <Input
-              label={<>Descuento ($) <span className={styles.campoOpcional}>(opcional)</span></>}
-              type="number"
-              inputMode="decimal"
-              step="0.01"
-              min="0"
-              value={descuentoArs}
-              onChange={(e) => {
-                limpiarError('descuentoArs');
-                setDescuentoArs(e.target.value);
-              }}
-            />
-            {errores.descuentoArs && <span className={styles.errorCampo}>{errores.descuentoArs}</span>}
+              <div>
+                <Input
+                  label={<>Descuento ($) <span className={styles.campoOpcional}>(opcional)</span></>}
+                  type="number"
+                  inputMode="decimal"
+                  step="0.01"
+                  min="0"
+                  value={descuentoArs}
+                  onChange={(e) => {
+                    limpiarError('descuentoArs');
+                    setDescuentoArs(e.target.value);
+                  }}
+                />
+                {errores.descuentoArs && <span className={styles.errorCampo}>{errores.descuentoArs}</span>}
+              </div>
+              {!edicion && (
+                <label className={styles.switchPresupuesto}>
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    checked={presupuesto}
+                    onChange={(e) => setPresupuesto(e.target.checked)}
+                  />
+                  <span>Presupuesto</span>
+                </label>
+              )}
+            </div>
           </div>
         </>
       }
@@ -437,18 +450,6 @@ export default function VentaForm({ edicion }: { edicion?: EdicionOperacion }) {
       }
     >
       <div>
-        {!edicion && <Select label="Guardar como" value={presupuesto ? 'presupuesto' : 'operacion'}
-          onChange={(event) => setPresupuesto(event.target.value === 'presupuesto')}>
-          <option value="operacion">Venta</option>
-          <option value="presupuesto">Presupuesto</option>
-        </Select>}
-
-        {!soloGuardar && <Select label="Entrega" value={entregar ? 'ahora' : 'pendiente'}
-          onChange={(event) => setEntregar(event.target.value === 'ahora')}>
-          <option value="ahora">Entregar ahora</option>
-          <option value="pendiente">Sin entregar</option>
-        </Select>}
-
         {/* Banner: Tope de margen aplicado */}
         {evaluacionDescuentos?.resumen.hayTopeAplicado && (
           <div
@@ -499,19 +500,31 @@ export default function VentaForm({ edicion }: { edicion?: EdicionOperacion }) {
           sucursalId={sucursalId}
           items={itemsConPrecio}
           precioSoloLectura={Boolean(clienteId)}
-          ocultarImpacto={!entregarAhora}
+          cantidadesEntrega={cantidadesEntrega}
           onChange={setItems}
           modo="venta"
           onMargenInvalidoChange={handleMargenInvalidoChange}
           errores={errores}
           onCampoEditado={limpiarError}
-          unidades={-unidades}
-          sucursalNombre={sucursalNombre}
           analisisMargenItems={analisisMargenItems}
         />
         {errores.items && <span className={styles.errorCampo}>{errores.items}</span>}
         {errores.margen && <div className={styles.errorBanner}>{errores.margen}</div>}
       </div>
+
+      {!soloGuardar && <EntregaVentaEditor
+        items={items}
+        sucursalNombre={sucursalNombre}
+        modo={modoEntrega}
+        errores={errores}
+        onModoChange={setModoEntrega}
+        onCantidadChange={(indice, cantidadImpactadaStock) => {
+          limpiarError(`items.${indice}.impactoStock`);
+          setItems((actuales) => actuales.map((item, i) =>
+            i === indice ? { ...item, cantidadImpactadaStock } : item
+          ));
+        }}
+      />}
 
       {!soloGuardar && <PagoEditor
         mercaderia={mercaderia}

@@ -23,7 +23,7 @@ const STOCK_VACIO: StockItem[] = [];
 interface ItemsEditorProps {
   sucursalId?: string;
   precioSoloLectura?: boolean;
-  ocultarImpacto?: boolean;
+  cantidadesEntrega?: number[];
   items: OperacionItemInput[];
   onChange: (items: OperacionItemInput[]) => void;
   modo: 'compra' | 'venta' | 'traslado';
@@ -33,9 +33,6 @@ interface ItemsEditorProps {
   errores?: Record<string, string>;
   /** Se limpia el error del campo apenas se lo edita. */
   onCampoEditado?: (campo: string) => void;
-  /** Impacto en stock, que se muestra al pie: positivo entra, negativo sale. */
-  unidades?: number;
-  sucursalNombre?: string;
   /** Análisis de margen por ítem proporcionado por el motor centralizado de descuentos */
   analisisMargenItems?: (AnalisisMargen | null)[];
 }
@@ -86,15 +83,13 @@ export function excedeStock(item: OperacionItemInput, stockItem?: StockItem): nu
 export default function ItemsEditor({
   sucursalId = '',
   precioSoloLectura = false,
-  ocultarImpacto = false,
+  cantidadesEntrega,
   items,
   onChange,
   modo,
   onMargenInvalidoChange,
   errores = {},
   onCampoEditado,
-  unidades,
-  sucursalNombre,
   analisisMargenItems,
 }: ItemsEditorProps) {
   const esCompra = modo === 'compra';
@@ -158,9 +153,7 @@ export default function ItemsEditor({
   }, [items, productos, modo, onMargenInvalidoChange, analisisMargenItems]);
 
   const agregarItem = () => {
-    onChange([...items, esCompra
-      ? { productoSucursalId: '', productoId: '', cantidad: 1 }
-      : { productoSucursalId: '', cantidad: 1, cantidadImpactadaStock: 1 }]);
+    onChange([...items, { productoSucursalId: '', cantidad: 1, ...(esCompra ? { productoId: '' } : {}) }]);
   };
 
   const quitarItem = (index: number) => {
@@ -186,6 +179,7 @@ export default function ItemsEditor({
     actualizarItem(index, {
       productoSucursalId: productoId,
       ...(modo === 'venta' ? {
+        productoNombre: producto?.nombre,
         precioUnitArs: producto?.precioVentaArs ?? undefined,
         cotizacionVersionCatalogo: producto?.contextoMonetario?.cotizacion_version,
       } : {}),
@@ -193,12 +187,13 @@ export default function ItemsEditor({
   };
 
   /** Productos cargados por encima de su stock disponible. */
-  const excedidos = (ocultarImpacto ? [] : items)
-    .map((item) => {
+  const excedidos = (cantidadesEntrega ?? [])
+    .map((cantidad, indice) => {
+      const item = items[indice];
       const stockItem = productos.find((p) => p.id === item.productoSucursalId);
       return {
         nombre: stockItem?.nombre ?? '',
-        exceso: excedeStock(item, stockItem),
+        exceso: cantidad > 0 ? excedeStock({ ...item, cantidad }, stockItem) : 0,
       };
     })
     .filter((e) => e.exceso > 0);
@@ -223,7 +218,6 @@ export default function ItemsEditor({
             <tr>
               <th scope="col" className={styles.colProducto}>Producto<MarcaObligatoria /></th>
               <th scope="col" className={styles.colNumero}>Cantidad<MarcaObligatoria /></th>
-              {!esCompra && !ocultarImpacto && <th scope="col" className={styles.colNumero}>Entregar ahora</th>}
               <th scope="col" className={styles.colNumero}>
                 {modo === 'compra' ? 'Costo unit.' : 'Precio unit.'}
                 <MarcaObligatoria />
@@ -251,7 +245,6 @@ export default function ItemsEditor({
 
               const unitario = modo === 'compra' ? item.costoUnitArs : item.precioUnitArs;
               const errorCantidad = errores[`items.${index}.cantidad`];
-              const errorImpactoStock = errores[`items.${index}.impactoStock`];
               const errorUnitario = errores[`items.${index}.unitario`];
 
               return (
@@ -287,32 +280,11 @@ export default function ItemsEditor({
                         onCampoEditado?.(`items.${index}.cantidad`);
                         const v = e.target.value;
                         const cantidad = v === '' ? 0 : Number(v);
-                        actualizarItem(index, esCompra ? { cantidad } : { cantidad, cantidadImpactadaStock: cantidad });
+                        actualizarItem(index, modo === 'venta' ? { cantidad, cantidadImpactadaStock: undefined } : { cantidad });
                       }}
                     />
                     {errorCantidad && <span className={styles.errorCampo}>{errorCantidad}</span>}
                   </td>
-
-                  {!esCompra && (
-                    <td className={styles.colNumero}>
-                      <input
-                        className={errorImpactoStock ? styles.inputCantidadError : styles.inputCantidad}
-                        type="number"
-                        inputMode="numeric"
-                        min="0"
-                        max={item.cantidad ?? 0}
-                        step="1"
-                        aria-label={`Cantidad a impactar del stock de la fila ${index + 1}`}
-                        value={item.cantidadImpactadaStock ?? item.cantidad ?? ''}
-                        onChange={(e) => {
-                          onCampoEditado?.(`items.${index}.impactoStock`);
-                          const v = e.target.value;
-                          actualizarItem(index, { cantidadImpactadaStock: v === '' ? 0 : Number(v) });
-                        }}
-                      />
-                      {errorImpactoStock && <span className={styles.errorCampo}>{errorImpactoStock}</span>}
-                    </td>
-                  )}
 
                   <td className={styles.colNumero}>
                     <input
@@ -413,17 +385,6 @@ export default function ItemsEditor({
         </Button>
       )}
 
-      {!ocultarImpacto && unidades !== undefined && modo !== 'traslado' && (
-        <p className={styles.pieStock}>
-          Stock:{' '}
-          <span className={styles.pieStockValor}>
-            {unidades >= 0 ? '+' : '−'}
-            {Math.abs(unidades)} {Math.abs(unidades) === 1 ? 'unidad' : 'unidades'}
-          </span>
-          {sucursalNombre ? ` en ${sucursalNombre}` : ''}
-        </p>
-      )}
-
       {modo === 'venta' && excedidos.length > 0 && (
         <div className={styles.avisoStock}>
           <AlertTriangle size={16} className={styles.avisoStockIcono} aria-hidden="true" />
@@ -440,7 +401,7 @@ export default function ItemsEditor({
                 {excedidos.map((e) => `${e.nombre} (+${e.exceso})`).join(', ')}.
               </>
             )}{' '}
-            La venta se registra igual y el stock queda en negativo.
+            Reducí las unidades a entregar ahora o dejá la entrega pendiente.
           </span>
         </div>
       )}

@@ -31,6 +31,7 @@
 }
 
 .filaDestino > td,
+.filaEntrega > td,
 .productoInfo {
   padding: 0.3rem 0.35rem;
   vertical-align: middle;
@@ -38,6 +39,18 @@
 
 .producto + .producto {
   border-top: 1px solid var(--color-border);
+}
+
+.filaEntrega + .filaEntrega {
+  border-top: 1px solid var(--color-border);
+}
+
+.filaEntrega > td {
+  text-align: right;
+}
+
+.filaEntrega input {
+  width: 100%;
 }
 
 .productoInfo {
@@ -92,13 +105,17 @@
     align-items: stretch;
   }
 
-  .tabla,
+  .modos > button {
+    width: 100%;
+  }
+
+  .tabla:not(.tablaEntrega),
   .producto {
     display: block;
   }
 
-  .tabla thead,
-  .tabla colgroup {
+  .tabla:not(.tablaEntrega) thead,
+  .tabla:not(.tablaEntrega) colgroup {
     display: none;
   }
 

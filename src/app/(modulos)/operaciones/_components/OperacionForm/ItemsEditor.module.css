@@ -220,19 +220,6 @@
   outline-offset: -2px;
 }
 
-/* El impacto en stock se muestra donde se origina el dato. */
-.pieStock {
-  padding-top: 0.6rem;
-  border-top: 1px solid var(--color-border);
-  font-size: 0.8rem;
-  color: var(--color-text-muted);
-}
-
-.pieStockValor {
-  font-weight: 600;
-  color: var(--color-text);
-}
-
 @media (max-width: 760px) {
   .row {
     grid-template-columns: 1fr;

@@ -93,14 +93,6 @@ export default function TrasladoForm({ edicion, pedidoId }: { edicion?: EdicionO
     [fleteArs, filasPago, tasas, modoPago]
   );
 
-  const unidades = useMemo(
-    () =>
-      items
-        .filter((item) => Boolean(item.productoSucursalId))
-        .reduce((sum, item) => sum + (item.cantidad || 0), 0),
-    [items]
-  );
-
   const mismaSucursal = Boolean(sucursalId && sucursalDestinoId && sucursalId === sucursalDestinoId);
 
   /** Limpia el error de un campo apenas el usuario lo edita. */
@@ -265,8 +257,6 @@ export default function TrasladoForm({ edicion, pedidoId }: { edicion?: EdicionO
           modo="traslado"
           errores={errores}
           onCampoEditado={limpiarError}
-          unidades={-unidades}
-          sucursalNombre={sucursales.find((sucursal) => sucursal.id === sucursalId)?.nombre}
         />
         {errores.items && <span className={styles.errorCampo}>{errores.items}</span>}
       </div>

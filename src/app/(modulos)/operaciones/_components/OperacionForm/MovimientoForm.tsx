@@ -179,7 +179,7 @@ export default function MovimientoForm({ ajuste = false, trasladoId }: { ajuste?
     >
       {esStock ? <div>
         <ItemsEditor modo="traslado" sucursalId={sucursalId} items={items} onChange={setItems}
-          errores={errores} onCampoEditado={limpiarError} ocultarImpacto={esIngreso} />
+          errores={errores} onCampoEditado={limpiarError} />
         {errores.items && <p role="alert">{errores.items}</p>}
       </div> : <PagoEditor
         mercaderia={0}

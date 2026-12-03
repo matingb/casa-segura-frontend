@@ -148,9 +148,8 @@ describe('Operaciones Forms - Valores por defecto', () => {
       render(<VentaForm />);
       expect(await screen.findByPlaceholderText('Buscar producto...')).toBeInTheDocument();
       const inputCantidad = screen.getByLabelText('Cantidad de la fila 1') as HTMLInputElement;
-      const inputImpacto = screen.getByLabelText('Cantidad a impactar del stock de la fila 1') as HTMLInputElement;
       expect(inputCantidad.value).toBe('1');
-      expect(inputImpacto.value).toBe('1');
+      expect(screen.getByRole('region', { name: 'Entrega' })).toHaveTextContent('Agregá un producto');
     });
 
     it('muestra una fila de producto lista para agregar en CompraForm', async () => {
@@ -212,6 +211,44 @@ describe('Operaciones Forms - Valores por defecto', () => {
         crear.mockRestore();
       }
     });
+  });
+
+  it('conserva el descuento y las cantidades de entrega al alternar modos y presupuesto de venta', async () => {
+    vi.mocked(stockClient.obtenerPaginado).mockResolvedValue({
+      data: [{
+        id: 'stock-1', productoId: 'prod-1', sucursalId: 'suc-1',
+        nombre: 'Cámara', precioVentaArs: 100, cantidadDisponible: 3,
+      } as Awaited<ReturnType<typeof stockClient.obtenerPaginado>>['data'][number]],
+      hasMore: false,
+    });
+    render(<VentaForm />);
+
+    const descuento = screen.getByLabelText(/descuento \(\$\)/i);
+    fireEvent.change(descuento, { target: { value: '10' } });
+    const producto = await screen.findByPlaceholderText('Buscar producto...');
+    fireEvent.focus(producto);
+    fireEvent.mouseDown(await screen.findByRole('option', { name: /cámara/i }));
+    fireEvent.change(screen.getByLabelText('Cantidad de la fila 1'), { target: { value: '5' } });
+
+    const entrega = () => within(screen.getByRole('region', { name: 'Entrega' }));
+    expect(entrega().getByRole('button', { name: /entrega completa/i })).toHaveAttribute('aria-pressed', 'true');
+    expect(entrega().getByText('5 unidades desde Sucursal Centro')).toBeInTheDocument();
+    fireEvent.click(entrega().getByRole('button', { name: /por producto/i }));
+    const unidades = () => entrega().getByRole('spinbutton', { name: /unidades a entregar.*cámara/i });
+    expect(unidades()).toHaveValue(5);
+    fireEvent.change(unidades(), { target: { value: '2' } });
+    expect(entrega().getByText(/3 pendientes/)).toBeInTheDocument();
+    fireEvent.click(entrega().getByRole('button', { name: /no entregar ahora/i }));
+    expect(entrega().queryByRole('spinbutton')).not.toBeInTheDocument();
+    fireEvent.click(entrega().getByRole('button', { name: /por producto/i }));
+
+    const presupuesto = screen.getByRole('switch', { name: 'Guardar como presupuesto' });
+    fireEvent.click(presupuesto);
+    expect(screen.queryByRole('region', { name: 'Entrega' })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Guardar presupuesto' }).length).toBeGreaterThan(0);
+    fireEvent.click(presupuesto);
+    expect(unidades()).toHaveValue(2);
+    expect(descuento).toHaveValue(10);
   });
 
   it('conserva las líneas al cambiar a presupuesto y guarda sin los impactos elegidos en el borrador', async () => {

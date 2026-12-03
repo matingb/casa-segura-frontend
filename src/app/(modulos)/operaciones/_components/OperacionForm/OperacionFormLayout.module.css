@@ -131,6 +131,106 @@
   color: var(--color-text-muted);
 }
 
+.cabeceraVenta {
+  grid-column: 1 / -1;
+  container: cabecera-venta / inline-size;
+}
+
+.camposVenta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 1rem;
+}
+
+.camposVenta > * {
+  min-width: 0;
+}
+
+.camposVenta select {
+  text-overflow: ellipsis;
+}
+
+@container cabecera-venta (width >= 42rem) {
+  .camposVenta {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1.25fr) minmax(0, 1fr);
+    gap: 0.75rem;
+  }
+
+  .camposVenta:has(.switchPresupuesto) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(9rem, 1.25fr) minmax(0, 1fr) minmax(0, 8.5rem);
+  }
+
+  .camposVenta label:not(.switchPresupuesto) {
+    line-height: 1rem;
+    min-height: 2rem;
+    align-content: end;
+  }
+
+  .camposVenta .switchPresupuesto {
+    height: 2.25rem;
+    margin-top: 2.4rem;
+    line-height: 1rem;
+  }
+}
+
+@container cabecera-venta (width < 25rem) {
+  .camposVenta {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.switchPresupuesto {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-height: 2.25rem;
+  color: var(--color-text);
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.switchPresupuesto input {
+  appearance: none;
+  position: relative;
+  flex: none;
+  width: 2.5rem;
+  height: 1.35rem;
+  margin: 0;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 999px;
+  background: var(--color-border-strong);
+  cursor: pointer;
+}
+
+.switchPresupuesto input::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  inset-inline-start: 0.15rem;
+  width: 0.875rem;
+  height: 0.875rem;
+  border-radius: 50%;
+  background: white;
+  transform: translateY(-50%);
+}
+
+.switchPresupuesto input:checked {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+}
+
+.switchPresupuesto input:checked::before {
+  inset-inline-start: auto;
+  inset-inline-end: 0.15rem;
+}
+
+.switchPresupuesto input:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
 /* Barra inferior fija en pantallas angostas: el total siempre alcanzable. */
 .barraMovil {
   display: none;
