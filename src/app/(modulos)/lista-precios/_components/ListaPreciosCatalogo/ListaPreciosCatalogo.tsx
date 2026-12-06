@@ -28,11 +28,18 @@ import CeldaMargen from '../../../../../components/ui/Table/CeldaMargen';
 import CeldaTexto from '../../../../../components/ui/Table/CeldaTexto';
 import ChipClasificacion from '../../../../../components/ui/Table/ChipClasificacion';
 import { useExportacionCotizacion } from '../../../../../lib/hooks/useExportacionCotizacion';
+import { usePersistedState } from '../../../../../lib/hooks/usePersistedState';
+
+const EXPORT_COLUMNS_STORAGE_KEYS: Record<'PDF' | 'Excel', string> = {
+  PDF: 'casasegura:lista-precios:export-columns:pdf',
+  Excel: 'casasegura:lista-precios:export-columns:excel',
+};
 
 const FILTER_FIELDS: FilterField[] = [
   { key: 'marca', label: 'Marca' },
   { key: 'modelo', label: 'Modelo' },
-  { key: 'subtipo', label: 'Subcategoría' },
+  { key: 'categoria', label: 'Categoría', type: 'multiselect', placeholder: 'Todas' },
+  { key: 'subtipo', label: 'Subcategoría', type: 'multiselect', placeholder: 'Todas' },
 ];
 
 export default function ListaPreciosCatalogo() {
@@ -66,6 +73,14 @@ export default function ListaPreciosCatalogo() {
   } = useListaPrecios();
 
   const [formatoExportacion, setFormatoExportacion] = useState<'Excel' | 'PDF' | null>(null);
+  const [columnasPdf, setColumnasPdf] = usePersistedState<string[]>(
+    EXPORT_COLUMNS_STORAGE_KEYS.PDF,
+    DEFAULT_EXPORT_COLUMN_KEYS,
+  );
+  const [columnasExcel, setColumnasExcel] = usePersistedState<string[]>(
+    EXPORT_COLUMNS_STORAGE_KEYS.Excel,
+    DEFAULT_EXPORT_COLUMN_KEYS,
+  );
   const { comprobar, ocupado, dialogo } = useExportacionCotizacion();
   const filtrosActuales = JSON.stringify([search, filters, sort]);
   const vistaActual = useRef({ sucursalId, regionId, contexto, items, precios, regionNombre, sucursalNombre, puedeExportar, filtros: filtrosActuales });
@@ -101,6 +116,8 @@ export default function ListaPreciosCatalogo() {
   const handleConfirmExport = (selectedKeys: string[]) => {
     const captura = exportacionAbierta.current;
     if (!captura) return;
+    if (captura.formato === 'PDF') setColumnasPdf(selectedKeys);
+    else setColumnasExcel(selectedKeys);
     setFormatoExportacion(null);
     exportacionAbierta.current = null;
     if (!vistaCapturadaVigente(captura)) return;
@@ -388,7 +405,12 @@ export default function ListaPreciosCatalogo() {
         <ExportarColumnasModal
           title={`Exportar a ${formatoExportacion}`}
           columnas={formatoExportacion === 'PDF' ? PDF_EXPORT_COLUMNS : EXPORT_COLUMNS}
-          seleccionInicial={DEFAULT_EXPORT_COLUMN_KEYS}
+          seleccionInicial={
+            Array.isArray(formatoExportacion === 'PDF' ? columnasPdf : columnasExcel)
+              ? (formatoExportacion === 'PDF' ? columnasPdf : columnasExcel)
+              : DEFAULT_EXPORT_COLUMN_KEYS
+          }
+          seleccionPorDefecto={DEFAULT_EXPORT_COLUMN_KEYS}
           onClose={() => { setFormatoExportacion(null); exportacionAbierta.current = null; }}
           onConfirm={handleConfirmExport}
         />

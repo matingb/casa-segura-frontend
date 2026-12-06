@@ -84,6 +84,7 @@ function listaCompleta() {
 describe('ListaPreciosCatalogo exportación', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.localStorage.clear();
     mocks.listaState = listaCompleta();
     mocks.revalidarAcceso.mockResolvedValue(undefined);
     mocks.cargarMiniaturasPdf.mockResolvedValue(new Map());
@@ -181,5 +182,40 @@ describe('ListaPreciosCatalogo exportación', () => {
 
     expect(screen.getByRole('button', { name: 'Exportar Excel' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Exportar PDF' })).toBeDisabled();
+  });
+
+  it('guarda y recupera por separado las columnas elegidas para PDF y Excel', async () => {
+    const { unmount } = render(<ListaPreciosCatalogo />);
+
+    // Configurar y exportar PDF con Imagen
+    fireEvent.click(screen.getByRole('button', { name: 'Exportar PDF' }));
+    const modalPdf = within(screen.getByRole('dialog'));
+    fireEvent.click(modalPdf.getByRole('checkbox', { name: 'Imagen' }));
+    fireEvent.click(modalPdf.getByRole('button', { name: 'Exportar' }));
+    await waitFor(() => expect(mocks.exportPdf).toHaveBeenCalledTimes(1));
+
+    // Configurar y exportar Excel con Costo de reposición
+    fireEvent.click(screen.getByRole('button', { name: 'Exportar Excel' }));
+    const modalExcel = within(screen.getByRole('dialog'));
+    const checkboxCosto = modalExcel.getByRole('checkbox', { name: 'Costo de reposición' });
+    expect(checkboxCosto).not.toBeChecked();
+    fireEvent.click(checkboxCosto);
+    fireEvent.click(modalExcel.getByRole('button', { name: 'Exportar' }));
+    await waitFor(() => expect(mocks.exportExcel).toHaveBeenCalledTimes(1));
+
+    unmount();
+    render(<ListaPreciosCatalogo />);
+
+    // Al volver a abrir PDF recuerda Imagen, pero no Costo de reposición
+    fireEvent.click(screen.getByRole('button', { name: 'Exportar PDF' }));
+    const modalPdfReabierto = within(screen.getByRole('dialog'));
+    expect(modalPdfReabierto.getByRole('checkbox', { name: 'Imagen' })).toBeChecked();
+    expect(modalPdfReabierto.getByRole('checkbox', { name: 'Costo de reposición' })).not.toBeChecked();
+    fireEvent.click(modalPdfReabierto.getByRole('button', { name: 'Cancelar' }));
+
+    // Al volver a abrir Excel recuerda Costo de reposición
+    fireEvent.click(screen.getByRole('button', { name: 'Exportar Excel' }));
+    const modalExcelReabierto = within(screen.getByRole('dialog'));
+    expect(modalExcelReabierto.getByRole('checkbox', { name: 'Costo de reposición' })).toBeChecked();
   });
 });

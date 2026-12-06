@@ -3,12 +3,32 @@
 import { useEffect, useRef, useState } from 'react';
 import { Search, SlidersHorizontal, X } from 'lucide-react';
 import Combobox, { ComboboxOption } from '../Combobox/Combobox';
+import MultiSelectCombobox from '../MultiSelectCombobox/MultiSelectCombobox';
 import styles from './FilterBar.module.css';
+
+export function parseMultiFilterValue(raw: string): string[] {
+  if (!raw) return [];
+  if (raw.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        return parsed.filter((item): item is string => typeof item === 'string' && item.length > 0);
+      }
+    } catch {
+      // Si no es JSON válido, tratar como valor único.
+    }
+  }
+  return [raw];
+}
+
+export function serializeMultiFilterValue(values: string[]): string {
+  return values.length > 0 ? JSON.stringify(values) : '';
+}
 
 export interface FilterField {
   key: string;
   label: string;
-  type?: 'text' | 'select';
+  type?: 'text' | 'select' | 'multiselect';
   options?: ComboboxOption[];
   placeholder?: string;
   required?: boolean;
@@ -139,10 +159,18 @@ export default function FilterBar({
     .map((field) => {
       const value = filters[field.key] ?? '';
       if (!value || field.required) return null;
-      const label =
-        field.options?.find((o) => o.value === value)?.label ??
-        filterOptions?.[field.key]?.find((o) => o.value === value)?.label ??
-        value;
+      const opts = field.options ?? filterOptions?.[field.key] ?? [];
+      if (field.type === 'multiselect') {
+        const selected = parseMultiFilterValue(value);
+        if (selected.length === 0) return null;
+        const resolved = selected.map((v) => opts.find((o) => o.value === v)?.label ?? v);
+        const label =
+          resolved.length <= 2
+            ? resolved.join(', ')
+            : `${resolved.slice(0, 2).join(', ')} +${resolved.length - 2}`;
+        return { field, value, label };
+      }
+      const label = opts.find((o) => o.value === value)?.label ?? value;
       return { field, value, label };
     })
     .filter((entry): entry is { field: FilterField; value: string; label: string } => entry !== null);
@@ -211,6 +239,17 @@ export default function FilterBar({
                 value={filters[field.key] ?? ''}
                 onFilterChange={onFilterChange}
               />
+            ) : field.type === 'multiselect' ? (
+              <div key={field.key} className={styles.filterField}>
+                <MultiSelectCombobox
+                  label={field.label}
+                  options={field.options ?? filterOptions?.[field.key] ?? []}
+                  value={parseMultiFilterValue(filters[field.key] ?? '')}
+                  onChange={(values) => onFilterChange(field.key, serializeMultiFilterValue(values))}
+                  placeholder={field.placeholder ?? 'Todos'}
+                  loading={loading}
+                />
+              </div>
             ) : (
               <div key={field.key} className={styles.filterField}>
                 <Combobox

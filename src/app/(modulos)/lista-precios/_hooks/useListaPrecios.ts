@@ -13,6 +13,7 @@ import { useCotizacionSucursal } from '../../../../lib/hooks/useCotizacionSucurs
 import { regionClient, Region } from '../../../../lib/api/region.client';
 import { formatPorcentaje } from '../../../../lib/utils/formatters';
 import { calcularMargenVenta } from '../../../../lib/utils/margen-venta';
+import { parseMultiFilterValue, serializeMultiFilterValue } from '../../../../components/ui/FilterBar/FilterBar';
 export type { SucursalOption };
 export interface RegionOption {
   value: string;
@@ -45,7 +46,8 @@ interface CargaPrecios {
 export type PreciosSucursal = Map<string, ItemConMargenCalculado>;
 
 const PAGE_SIZE = 10;
-const FILTER_FIELDS = ['marca', 'modelo', 'subtipo'] as const;
+const FILTER_FIELDS = ['marca', 'modelo', 'categoria', 'subtipo'] as const;
+const MULTI_FILTER_FIELDS = new Set<string>(['categoria', 'subtipo']);
 const ESTADO_REGIONES_INICIAL: RegionesSucursal = { sucursalId: '', estado: 'idle', regiones: [], error: null };
 const ESTADO_STOCK_INICIAL: CargaStock = { sucursalId: '', revision: -1, estado: 'idle', items: [], error: null };
 const ESTADO_PRECIOS_INICIAL: CargaPrecios = { clave: '', estado: 'idle', precios: new Map(), contexto: null, regionNombre: null, error: null };
@@ -341,6 +343,11 @@ export function useListaPrecios() {
     setPage(1);
   }, [setPage, regionId, sucursalId, cotizacionSucursal.revision]);
 
+  const itemsSucursal = useMemo(
+    () => sucursalValida && cargaStockVigente.estado === 'success' ? stockDeSucursal : [],
+    [sucursalValida, cargaStockVigente.estado, stockDeSucursal]
+  );
+
   const onFilterChange = useCallback((campo: string, valor: string) => {
     if (campo === 'sucursal' && valor !== sucursalId) {
       requestStock.current++;
@@ -359,33 +366,62 @@ export function useListaPrecios() {
       onRegionChange(valor);
       return;
     }
+    if (campo === 'categoria') {
+      const categorias = parseMultiFilterValue(valor);
+      const subtiposActuales = parseMultiFilterValue(query.filters.subtipo ?? '');
+      if (categorias.length > 0 && subtiposActuales.length > 0) {
+        const subtiposValidos = new Set(
+          itemsSucursal
+            .filter((item) => categorias.includes(String(getValor(item, 'categoria', precios) ?? '')))
+            .map((item) => String(getValor(item, 'subtipo', precios) ?? '').trim())
+            .filter(Boolean)
+        );
+        const filtrados = subtiposActuales.filter((s) => subtiposValidos.has(s));
+        if (filtrados.length !== subtiposActuales.length) {
+          aplicarFiltroQuery('subtipo', serializeMultiFilterValue(filtrados));
+        }
+      }
+    }
     aplicarFiltroQuery(campo, valor);
-  }, [aplicarFiltroQuery, onRegionChange, sucursalId, cotizacionSucursal.revision]);
-
-  const itemsSucursal = useMemo(
-    () => sucursalValida && cargaStockVigente.estado === 'success' ? stockDeSucursal : [],
-    [sucursalValida, cargaStockVigente.estado, stockDeSucursal]
-  );
+  }, [aplicarFiltroQuery, onRegionChange, sucursalId, cotizacionSucursal.revision, query.filters.subtipo, itemsSucursal, getValor, precios]);
 
   const filterOptions = useMemo(() => {
     const options: Record<string, { value: string; label: string }[]> = {
       sucursal: sucursalOptions,
       region: regionOptions,
     };
+    const categoriasSeleccionadas = parseMultiFilterValue(query.filters.categoria ?? '');
     FILTER_FIELDS.forEach((campo) => {
+      const baseItems =
+        campo === 'subtipo' && categoriasSeleccionadas.length > 0
+          ? itemsSucursal.filter((item) =>
+              categoriasSeleccionadas.includes(String(getValor(item, 'categoria', precios) ?? ''))
+            )
+          : itemsSucursal;
       const valores = Array.from(
-        new Set(itemsSucursal.map((item) => String(getValor(item, campo, precios) ?? '').trim()).filter(Boolean))
+        new Set(baseItems.map((item) => String(getValor(item, campo, precios) ?? '').trim()).filter(Boolean))
       ).sort((a, b) => a.localeCompare(b));
       options[campo] = valores.map((value) => ({ value, label: value }));
     });
     return options;
-  }, [itemsSucursal, getValor, sucursalOptions, regionOptions, precios]);
+  }, [itemsSucursal, getValor, sucursalOptions, regionOptions, precios, query.filters.categoria]);
 
   const aplicarSeleccion = useCallback((stock: StockItem[], preciosVista: PreciosSucursal, sucursalSolicitada = sucursalId) => {
     const q = query.search.trim().toLowerCase();
-    const filtrados = stock.filter((item) => item.sucursalId === sucursalSolicitada && item.activo &&
-      (!q || item.codigo.toLowerCase().includes(q) || item.nombre.toLowerCase().includes(q)) &&
-      FILTER_FIELDS.every((campo) => !query.filters[campo] || String(getValor(item, campo, preciosVista)) === query.filters[campo]));
+    const filtrados = stock.filter((item) => {
+      if (item.sucursalId !== sucursalSolicitada || !item.activo) return false;
+      if (q && !item.codigo.toLowerCase().includes(q) && !item.nombre.toLowerCase().includes(q)) return false;
+      return FILTER_FIELDS.every((campo) => {
+        const raw = query.filters[campo] ?? '';
+        if (!raw) return true;
+        const val = String(getValor(item, campo, preciosVista) ?? '');
+        if (MULTI_FILTER_FIELDS.has(campo)) {
+          const seleccion = parseMultiFilterValue(raw);
+          return seleccion.length === 0 || seleccion.includes(val);
+        }
+        return val === raw;
+      });
+    });
     return filtrados.sort((a, b) => {
       for (const { sortBy, sortDir } of query.sort) {
         const va = getValor(a, sortBy, preciosVista);
