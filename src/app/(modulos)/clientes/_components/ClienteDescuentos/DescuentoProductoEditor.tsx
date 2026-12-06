@@ -7,13 +7,14 @@ import { Producto } from '../../../../../lib/types/Producto';
 import { productoClient } from '../../../../../lib/api/producto.client';
 import { clienteDescuentoClient } from '../../../../../lib/api/cliente-descuento.client';
 import { formatARS, formatPorcentaje } from '../../../../../lib/utils/formatters';
+import { nombreNivel, ordenarAportes } from '../../../../../lib/utils/niveles-descuento';
 import { useToast } from '../../../../../context/ToastContext';
 import BotonConMotivo, { SIN_CAMBIOS } from '../../../../../components/ui/Button/BotonConMotivo';
 import Combobox from '../../../../../components/ui/Combobox/Combobox';
 import ConfirmActionModal from '../../../../../components/ui/ConfirmActionModal/ConfirmActionModal';
 import InputPorcentaje, { validarPorcentaje } from '../../../../../components/ui/InputPorcentaje/InputPorcentaje';
 import { ListaPreciosClienteEstado } from '../ListaPreciosCliente/useListaPreciosCliente';
-import { origenDescuentos, simularPrecio } from '../ListaPreciosCliente/simularPrecio';
+import { simularPrecio } from '../ListaPreciosCliente/simularPrecio';
 import PorcentajeEditable from './PorcentajeEditable';
 import styles from './ClienteDescuentos.module.css';
 
@@ -30,6 +31,8 @@ export default function DescuentoProductoEditor({ clienteId, productos, lista, o
   const [cargandoCatalogo, setCargandoCatalogo] = useState(true);
   const [productoId, setProductoId] = useState('');
   const [porcentaje, setPorcentaje] = useState('');
+  const [precioFinalInput, setPrecioFinalInput] = useState('');
+  const [errorPrecioFinal, setErrorPrecioFinal] = useState<string | null>(null);
   const [nota, setNota] = useState('');
   const [guardando, setGuardando] = useState(false);
   const [aQuitar, setAQuitar] = useState<ClienteDescuentoProducto | null>(null);
@@ -56,14 +59,96 @@ export default function DescuentoProductoEditor({ clienteId, productos, lista, o
   const item = productoId ? itemPorProducto.get(productoId) : undefined;
   const existente = productos.find(p => p.productoId === productoId);
   const sinProducto = item ? simularPrecio(item, { 'producto-cliente': null }) : null;
+  const otrosAportes = useMemo(
+    () => item
+      ? ordenarAportes((item.descuentosAportes ?? []).filter((a) => a.nivel !== 'producto-cliente' && Number(a.porcentaje) > 0))
+      : [],
+    [item]
+  );
   const vistaPrevia = item && valor != null ? simularPrecio(item, { 'producto-cliente': valor }) : null;
+  const targetPrecioFinal = precioFinalInput.trim() === '' ? null : Number(precioFinalInput.trim().replace(',', '.'));
+  const diferenciaRedondeo =
+    item &&
+    vistaPrevia &&
+    valor != null &&
+    !vistaPrevia.debajoDelMargen &&
+    targetPrecioFinal != null &&
+    Number.isFinite(targetPrecioFinal) &&
+    Math.abs(vistaPrevia.precioFinal - targetPrecioFinal) >= 0.01
+      ? targetPrecioFinal
+      : null;
   let motivoAsignar: string | undefined;
   if (cargandoCatalogo) motivoAsignar = 'Cargando los productos…';
   else if (!productoId) motivoAsignar = opciones.length ? 'Elegí un producto.' : 'No hay productos disponibles.';
+  else if (errorPrecioFinal) motivoAsignar = errorPrecioFinal;
   else if (valor == null) motivoAsignar = error ?? 'Ingresá el descuento.';
   else if (existente && valor === Number(existente.porcentaje)) motivoAsignar = SIN_CAMBIOS;
 
-  const limpiar = () => { setProductoId(''); setPorcentaje(''); setNota(''); };
+  const limpiar = () => {
+    setProductoId('');
+    setPorcentaje('');
+    setPrecioFinalInput('');
+    setErrorPrecioFinal(null);
+    setNota('');
+  };
+
+  const onChangeProducto = (nuevoId: string) => {
+    setProductoId(nuevoId);
+    setErrorPrecioFinal(null);
+    const nuevoItem = nuevoId ? itemPorProducto.get(nuevoId) : undefined;
+    if (nuevoItem && valor != null) {
+      const sim = simularPrecio(nuevoItem, { 'producto-cliente': valor });
+      setPrecioFinalInput(String(Math.round(sim.precioFinal * 100) / 100));
+    } else {
+      setPrecioFinalInput('');
+    }
+  };
+
+  const onChangePorcentaje = (nuevo: string) => {
+    setPorcentaje(nuevo);
+    setErrorPrecioFinal(null);
+    const { valor: v } = validarPorcentaje(nuevo);
+    if (item && v != null) {
+      const sim = simularPrecio(item, { 'producto-cliente': v });
+      setPrecioFinalInput(String(Math.round(sim.precioFinal * 100) / 100));
+    } else if (nuevo.trim() === '') {
+      setPrecioFinalInput('');
+    }
+  };
+
+  const onChangePrecioFinal = (raw: string) => {
+    const limpio = raw.replace(/[^0-9.,]/g, '');
+    setPrecioFinalInput(limpio);
+    const texto = limpio.trim().replace(',', '.');
+    if (texto === '') {
+      setErrorPrecioFinal(null);
+      setPorcentaje('');
+      return;
+    }
+    const target = Number(texto);
+    if (!Number.isFinite(target)) {
+      setErrorPrecioFinal('Escribí solo números.');
+      return;
+    }
+    if (target < 0) {
+      setErrorPrecioFinal('El precio no puede ser negativo.');
+      return;
+    }
+    if (!item || !sinProducto || sinProducto.precioFinal <= 0) return;
+    if (target >= sinProducto.precioFinal) {
+      setErrorPrecioFinal('Debe ser menor al precio actual.');
+      setPorcentaje('0');
+      return;
+    }
+    const descuentoCalculado = Math.round((1 - target / sinProducto.precioFinal) * 10000) / 100;
+    if (descuentoCalculado > 100) {
+      setErrorPrecioFinal('El descuento no puede superar el 100%.');
+      setPorcentaje('100');
+      return;
+    }
+    setErrorPrecioFinal(null);
+    setPorcentaje(String(descuentoCalculado));
+  };
 
   const asignar = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -113,20 +198,39 @@ export default function DescuentoProductoEditor({ clienteId, productos, lista, o
   return (
     <div className={styles.nivel}>
       <form onSubmit={asignar} className={styles.formulario}>
-        <div className={styles.formGrid}>
+        <div className={styles.formGridProducto}>
           <div className={styles.campoAncho}>
             <Combobox
               label="Producto"
               required
               options={opciones}
               value={productoId}
-              onChange={setProductoId}
+              onChange={onChangeProducto}
               placeholder={cargandoCatalogo ? 'Cargando productos…' : 'Buscá por código, nombre o marca'}
               disabled={cargandoCatalogo || guardando}
               loading={cargandoCatalogo}
             />
           </div>
-          <InputPorcentaje id="descuento-producto" label="Descuento" aria-required="true" placeholder="Ej: 15" value={porcentaje} onChange={setPorcentaje} error={error} disabled={guardando} />
+          <InputPorcentaje id="descuento-producto" label="Descuento" aria-required="true" placeholder="Ej: 15" value={porcentaje} onChange={onChangePorcentaje} error={error} disabled={guardando} />
+          <div className={styles.campo}>
+            <label htmlFor="precio-final-producto" className={styles.campoLabel}>Precio final</label>
+            <div className={styles.precioInputControl}>
+              <span className={styles.precioPrefijo} aria-hidden="true">$</span>
+              <input
+                id="precio-final-producto"
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
+                className={`${styles.input} ${errorPrecioFinal ? styles.inputConError : ''}`}
+                placeholder={sinProducto ? String(Math.round(sinProducto.precioFinal * 100) / 100) : '—'}
+                value={precioFinalInput}
+                onChange={(e) => onChangePrecioFinal(e.target.value)}
+                disabled={guardando || !item}
+                aria-invalid={Boolean(errorPrecioFinal)}
+              />
+            </div>
+            {errorPrecioFinal && <span className={styles.campoError} role="alert">{errorPrecioFinal}</span>}
+          </div>
           <label className={styles.campo}>
             <span className={styles.campoLabel}>Nota (opcional)</span>
             <input className={styles.input} placeholder="Ej: Licitación municipal" value={nota} onChange={(e) => setNota(e.target.value)} maxLength={200} disabled={guardando} />
@@ -145,19 +249,39 @@ export default function DescuentoProductoEditor({ clienteId, productos, lista, o
             )}
             {item && sinProducto ? (
               <>
-                <p>
-                  {sinProducto.descuentoTotal > 0
-                    ? `Ya tiene ${formatPorcentaje(sinProducto.descuentoTotal)} por ${origenDescuentos(item, 'producto-cliente')}`
-                    : 'Sin otros descuentos'}
-                  {' · '}Precio actual: <strong>{formatARS(item.precioFinalArs)}</strong>
-                </p>
-                {vistaPrevia && (
-                  <p className={styles.vistaPrevia}>
-                    Precio final: <strong>{formatARS(vistaPrevia.precioFinal)}</strong> ({formatPorcentaje(vistaPrevia.descuentoTotal)} total)
+                {otrosAportes.length > 0 ? (
+                  <ul className={styles.desgloseLista}>
+                    {otrosAportes.map((aporte) => (
+                      <li key={aporte.nivel}>
+                        {nombreNivel(aporte.nivel)}: <strong>{formatPorcentaje(aporte.porcentaje)}</strong>
+                      </li>
+                    ))}
+                    <li className={styles.desgloseTotal}>
+                      <span>Total: <strong>{formatPorcentaje(sinProducto.descuentoTotal)}</strong></span>
+                      <span>Precio actual: <strong>{formatARS(sinProducto.precioFinal)}</strong></span>
+                    </li>
+                  </ul>
+                ) : (
+                  <p>
+                    Sin otros descuentos · Precio actual: <strong>{formatARS(sinProducto.precioFinal)}</strong>
                   </p>
                 )}
-                {vistaPrevia?.debajoDelMargen && (
-                  <p className={styles.avisoMargen}>Con este descuento quedaría debajo del margen mínimo, así que se cobra el precio mínimo permitido.</p>
+                {vistaPrevia && valor != null && (
+                  <p className={styles.vistaPrevia}>
+                    Con <strong>{formatPorcentaje(valor)}</strong> de descuento al producto, el precio final queda en{' '}
+                    <strong>{formatARS(vistaPrevia.precioFinal)}</strong> (<strong>{formatPorcentaje(vistaPrevia.descuentoTotal)}</strong> total)
+                  </p>
+                )}
+                {diferenciaRedondeo != null && (
+                  <p className={styles.muted}>
+                    El descuento admite hasta 2 decimales, por eso no da {formatARS(diferenciaRedondeo)} exactos.
+                  </p>
+                )}
+                {(vistaPrevia?.debajoDelMargen || sinProducto.debajoDelMargen) && (
+                  <p className={styles.avisoMargen}>
+                    El margen mínimo asignado{item.margenMinimo != null ? ` (${formatPorcentaje(Number(item.margenMinimo))})` : ''} no permite bajar de{' '}
+                    <strong>{formatARS(vistaPrevia?.precioMinimo ?? sinProducto.precioMinimo)}</strong>; se cobrará el precio mínimo permitido.
+                  </p>
                 )}
               </>
             ) : !lista.disponible ? (

@@ -225,6 +225,48 @@
   gap: 0.75rem;
 }
 
+.formGridProducto {
+  display: grid;
+  grid-template-columns: minmax(13rem, 2fr) minmax(6.5rem, 0.65fr) minmax(8rem, 0.85fr) minmax(9rem, 1.1fr) auto;
+  align-items: start;
+  gap: 0.75rem;
+}
+
+.precioInputControl {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.precioInputControl .input {
+  width: 100%;
+  padding-left: 1.6rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.precioPrefijo {
+  position: absolute;
+  left: 0.65rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  pointer-events: none;
+}
+
+.inputConError {
+  border-color: var(--color-danger);
+}
+
+.inputConError:focus {
+  box-shadow: 0 0 0 3px var(--color-danger-bg);
+}
+
+.campoError {
+  font-size: 0.75rem;
+  color: var(--color-danger);
+}
+
 .campoAncho {
   min-width: 0;
 }
@@ -317,6 +359,25 @@
 
 .contexto p {
   margin: 0;
+}
+
+.desgloseLista {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  margin: 0;
+  padding-left: 1.1rem;
+  list-style: disc;
+  color: var(--color-text);
+}
+
+.desgloseTotal {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 0.15rem;
+  padding-top: 0.25rem;
+  border-top: 1px solid var(--color-border);
 }
 
 .vistaPrevia strong {
@@ -525,7 +586,8 @@
 }
 
 @media (max-width: 900px) {
-  .formGrid {
+  .formGrid,
+  .formGridProducto {
     grid-template-columns: 1fr 1fr;
   }
   .campoAncho {
@@ -535,6 +597,7 @@
 
 @media (max-width: 560px) {
   .formGrid,
+  .formGridProducto,
   .regionFila {
     grid-template-columns: 1fr;
   }

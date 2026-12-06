@@ -30,6 +30,7 @@ export function simularPrecio(item: ItemConMargenCalculado, cambios: Partial<Rec
     precioFinal: resultado.precioFinal,
     descuentoTotal: resultado.descuentoEfectivo,
     debajoDelMargen: resultado.topeAplicado,
+    precioMinimo: resultado.precioMinimo,
   };
 }
 
