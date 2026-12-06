@@ -10,10 +10,10 @@ import { Sucursal, sucursalClient } from '../../../../lib/api/sucursal.client';
 import { Region, regionClient } from '../../../../lib/api/region.client';
 import styles from '../configuracion.module.css';
 
-type TabType = 'categorias' | 'sucursales' | 'regiones' | 'cotizacion';
+type TabType = 'cotizacion' | 'regiones' | 'sucursales' | 'categorias';
 
 export default function ConfiguracionView() {
-  const [activeTab, setActiveTab] = useState<TabType>('categorias');
+  const [activeTab, setActiveTab] = useState<TabType>('cotizacion');
   useEffect(() => { if (new URLSearchParams(window.location.search).get('tab') === 'cotizacion') setActiveTab('cotizacion'); }, []);
   const { tipos } = useClasificacion();
   // Sucursales activas propias: solo las asignadas al usuario.
@@ -91,21 +91,6 @@ export default function ConfiguracionView() {
         </button>
         <button
           type="button"
-          className={`${styles.tabButton} ${activeTab === 'categorias' ? styles.active : ''}`}
-          onClick={() => setActiveTab('categorias')}
-          role="tab"
-          aria-selected={activeTab === 'categorias'}
-          id="tab-categorias"
-        >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
-          </svg>
-          <span>Categorías</span>
-          <span className={styles.tabBadge}>{tipos.length}</span>
-        </button>
-
-        <button
-          type="button"
           className={`${styles.tabButton} ${activeTab === 'regiones' ? styles.active : ''}`}
           onClick={() => setActiveTab('regiones')}
           role="tab"
@@ -137,6 +122,21 @@ export default function ConfiguracionView() {
           <span>Sucursales</span>
           {sucursalesActivas !== null && <span className={styles.tabBadge}>{sucursalesActivas}</span>}
         </button>
+
+        <button
+          type="button"
+          className={`${styles.tabButton} ${activeTab === 'categorias' ? styles.active : ''}`}
+          onClick={() => setActiveTab('categorias')}
+          role="tab"
+          aria-selected={activeTab === 'categorias'}
+          id="tab-categorias"
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+          </svg>
+          <span>Categorías</span>
+          <span className={styles.tabBadge}>{tipos.length}</span>
+        </button>
       </nav>
 
       {/* Contenido de la subpestaña */}
@@ -145,10 +145,10 @@ export default function ConfiguracionView() {
         role="tabpanel"
         aria-labelledby={`tab-${activeTab}`}
       >
-        {activeTab === 'categorias' && <CategoriasConfiguracion />}
+        {activeTab === 'cotizacion' && <CotizacionConfiguracion />}
         {activeTab === 'regiones' && <RegionesConfiguracion onRegionesCargadas={contarRegiones} />}
         {activeTab === 'sucursales' && <SucursalesConfiguracion onSucursalesCargadas={contarSucursales} onIrACotizacion={() => setActiveTab('cotizacion')} />}
-        {activeTab === 'cotizacion' && <CotizacionConfiguracion />}
+        {activeTab === 'categorias' && <CategoriasConfiguracion />}
       </main>
     </div>
   );
