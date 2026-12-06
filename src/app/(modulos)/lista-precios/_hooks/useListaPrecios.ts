@@ -46,7 +46,7 @@ interface CargaPrecios {
 export type PreciosSucursal = Map<string, ItemConMargenCalculado>;
 
 const PAGE_SIZE = 10;
-const FILTER_FIELDS = ['marca', 'modelo', 'categoria', 'subtipo'] as const;
+const FILTER_FIELDS = ['categoria', 'subtipo'] as const;
 const MULTI_FILTER_FIELDS = new Set<string>(['categoria', 'subtipo']);
 const ESTADO_REGIONES_INICIAL: RegionesSucursal = { sucursalId: '', estado: 'idle', regiones: [], error: null };
 const ESTADO_STOCK_INICIAL: CargaStock = { sucursalId: '', revision: -1, estado: 'idle', items: [], error: null };

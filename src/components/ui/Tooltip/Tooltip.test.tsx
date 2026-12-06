@@ -95,15 +95,15 @@ describe('Tooltip', () => {
 });
 
 describe('Porcentajes de descuento', () => {
-  it('se muestran en orden producto, categoría, PDV y región', () => {
+  it('se muestran de lo general a lo particular (región, sucursal, categoría y producto)', () => {
     const ordenados = ordenarAportes([
-      { nivel: 'region-cliente', porcentaje: 2 },
-      { nivel: 'sucursal', porcentaje: 5 },
-      { nivel: 'categoria', porcentaje: 3 },
       { nivel: 'producto', porcentaje: 1 },
+      { nivel: 'categoria', porcentaje: 3 },
+      { nivel: 'sucursal', porcentaje: 5 },
+      { nivel: 'region-cliente', porcentaje: 2 },
     ]);
-    expect(ordenados.map(a => a.nivel)).toEqual(['producto', 'categoria', 'sucursal', 'region-cliente']);
-    expect(porcentajesDescuento(ordenados)).toBe('1,00% / 3,00% / 5,00% / 2,00%');
+    expect(ordenados.map(a => a.nivel)).toEqual(['region-cliente', 'sucursal', 'categoria', 'producto']);
+    expect(porcentajesDescuento(ordenados)).toBe('2,00% / 5,00% / 3,00% / 1,00%');
   });
 
   it('reconoce el nombre de cada nivel de descuento', () => {

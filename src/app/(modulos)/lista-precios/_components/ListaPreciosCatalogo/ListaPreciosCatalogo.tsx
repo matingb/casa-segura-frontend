@@ -36,8 +36,6 @@ const EXPORT_COLUMNS_STORAGE_KEYS: Record<'PDF' | 'Excel', string> = {
 };
 
 const FILTER_FIELDS: FilterField[] = [
-  { key: 'marca', label: 'Marca' },
-  { key: 'modelo', label: 'Modelo' },
   { key: 'categoria', label: 'Categoría', type: 'multiselect', placeholder: 'Todas' },
   { key: 'subtipo', label: 'Subcategoría', type: 'multiselect', placeholder: 'Todas' },
 ];
@@ -343,16 +341,6 @@ export default function ListaPreciosCatalogo() {
           filterOptions={filterOptions}
           loading={isLoading}
         >
-          <div className={styles.sucursalFilter}>
-            <Combobox
-              icon={<Building2 size={15} />}
-              options={filterOptions.sucursal ?? sucursalOptions}
-              value={sucursalId}
-              onChange={(value) => onFilterChange('sucursal', value)}
-              placeholder="Sucursal"
-              loading={isLoading}
-            />
-          </div>
           <div className={styles.regionFilter}>
             <Combobox
               icon={<MapPin size={15} />}
@@ -362,6 +350,16 @@ export default function ListaPreciosCatalogo() {
               placeholder={!sucursalId ? 'Región' : ((regionesDisponibles === 0 || regionOptions.length <= 1) && !cargandoRegiones ? 'Sin regiones' : 'Región')}
               loading={cargandoRegiones || isLoading}
               disabled={!sucursalId || ((regionesDisponibles === 0 || regionOptions.length <= 1) && !cargandoRegiones)}
+            />
+          </div>
+          <div className={styles.sucursalFilter}>
+            <Combobox
+              icon={<Building2 size={15} />}
+              options={filterOptions.sucursal ?? sucursalOptions}
+              value={sucursalId}
+              onChange={(value) => onFilterChange('sucursal', value)}
+              placeholder="Sucursal"
+              loading={isLoading}
             />
           </div>
         </FilterBar>

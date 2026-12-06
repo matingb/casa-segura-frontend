@@ -22,12 +22,13 @@ export function obtenerNombreNivel(nivel: NivelDescuentoLista): string {
 }
 
 /**
- * Orden en que se muestran los descuentos: producto, categoría, PDV y región;
- * después los propios del cliente. Es solo visual: el precio final no depende
+ * Orden en que se muestran los descuentos, de lo general a lo particular:
+ * región, sucursal, categoría general, producto general y luego los propios del cliente
+ * (habitual, categoría, producto). Es solo visual: el precio final no depende
  * del orden, porque los descuentos se encadenan multiplicando.
  */
 const ORDEN_VISUAL: NivelDescuentoLista[] = [
-  'producto', 'categoria', 'sucursal', 'region-cliente', 'categoria-cliente', 'producto-cliente', 'cliente',
+  'region-cliente', 'sucursal', 'categoria', 'producto', 'cliente', 'categoria-cliente', 'producto-cliente',
 ];
 
 /** Copia de los aportes en el orden visual (los niveles desconocidos van al final). */
