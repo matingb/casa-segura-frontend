@@ -144,11 +144,13 @@ export default function OperacionDetalle({ operacionId }: OperacionDetalleProps)
     {
       key: 'cantidad',
       header: 'Cantidad',
+      align: 'right',
       render: (item) => <span className={styles.numCell}>{item.cantidad}</span>,
     },
     ...(esOperacionComercial ? [{
       key: 'impactoStock',
       header: 'Stock',
+      align: 'right' as const,
       render: (item: OperacionItem) => (
         <span className={styles.numCell}>
           {item.cantidadImpactadaStock ?? 0} / {item.cantidad}
@@ -167,16 +169,19 @@ export default function OperacionDetalle({ operacionId }: OperacionDetalleProps)
     {
       key: 'precioUnitario',
       header: 'Precio Unitario',
+      align: 'right',
       render: (item) => <span className={styles.numCell}>{formatMonto(item.precioUnitario)}</span>,
     },
     {
       key: 'alicuotaIva',
       header: 'IVA (%)',
+      align: 'right',
       render: (item) => <span className={styles.numCell}>{formatPorcentaje(item.alicuotaIva)}</span>,
     },
     {
       key: 'subtotal',
       header: 'Subtotal',
+      align: 'right',
       render: (item) => <span className={styles.montoCell}>{formatMonto(item.subtotal)}</span>,
     },
   ];
@@ -229,7 +234,7 @@ export default function OperacionDetalle({ operacionId }: OperacionDetalleProps)
     { key: 'fecha', header: 'Fecha', render: (recepcion) => formatFecha(recepcion.fecha) },
     { key: 'producto', header: 'Producto', render: (recepcion) => recepcion.productoNombre },
     { key: 'sucursal', header: 'Sucursal', render: (recepcion) => recepcion.sucursalNombre },
-    { key: 'cantidad', header: 'Unidades', render: (recepcion) => recepcion.cantidad },
+    { key: 'cantidad', header: 'Unidades', align: 'right', render: (recepcion) => recepcion.cantidad },
     { key: 'usuario', header: 'Registró', render: (recepcion) => recepcion.historica
       ? 'Registro histórico' : recepcion.usuarioNombre ?? '—' },
   ];

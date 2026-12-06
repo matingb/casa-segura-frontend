@@ -72,6 +72,7 @@ export default function CuentaDetalle({ cuentaId }: CuentaDetalleProps) {
     {
       key: 'monto',
       header: 'Monto',
+      align: 'right',
       render: (m) => {
         const esEgreso = esEgresoMovimiento(m.tipo);
         return (

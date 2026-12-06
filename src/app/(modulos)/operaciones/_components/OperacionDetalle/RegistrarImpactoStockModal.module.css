@@ -33,6 +33,16 @@
   vertical-align: middle;
 }
 
+.table th.num,
+.table td.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.table td.num input {
+  text-align: right;
+}
+
 .table th {
   font-size: 0.75rem;
   color: var(--color-text-muted);

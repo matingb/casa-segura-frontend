@@ -94,6 +94,7 @@
 /* Descuento: porcentaje + origen (1 línea, detalle en el tooltip) */
 .descuentoCelda {
   max-width: 13rem;
+  margin-left: auto;
 }
 
 .descuento {

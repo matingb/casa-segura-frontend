@@ -3,6 +3,7 @@
 .celda {
   display: grid;
   grid-template-columns: repeat(2, minmax(6.5rem, max-content));
+  justify-content: end;
   column-gap: 1rem;
 }
 

@@ -93,6 +93,7 @@ export default function StockCatalogo() {
     {
       key: 'precioVentaArs',
       header: 'Precio de venta',
+      align: 'right',
       render: (item) => (
         <CeldaPrecioCompacta
           ars={item.precio?.ars ?? item.precioVentaArs}
@@ -104,6 +105,7 @@ export default function StockCatalogo() {
     {
       key: 'costoReposicion',
       header: 'Costo de reposición',
+      align: 'right',
       render: (item) => (
         <CeldaPrecioCompacta
           ars={item.costo ? item.costo.ars : item.costoReposicion}
@@ -129,6 +131,7 @@ export default function StockCatalogo() {
       // Ordena por disponible, el dato principal de la celda.
       key: 'cantidadDisponible',
       header: 'Stock',
+      align: 'right',
       render: (item) => {
         const nivel = nivelDisponible(item.cantidadDisponible, item.cantidadReservada, item.stockMinimo);
         const detalle = `${plural(item.cantidadReservada, 'reservado', 'reservados')} · mín. ${item.stockMinimo}`;

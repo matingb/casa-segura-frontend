@@ -164,6 +164,7 @@ export default function ListaPreciosCatalogo() {
     {
       key: 'precioArs',
       header: 'Precio',
+      align: 'right',
       render: (item) => {
         const conDescuento = (precios.get(item.id)?.descuentoTotalPorcentaje ?? 0) > 0;
         return (
@@ -177,6 +178,7 @@ export default function ListaPreciosCatalogo() {
     {
       key: 'descuento',
       header: 'Descuento',
+      align: 'right',
       render: (item) => {
         const precio = precios.get(item.id);
         if (!precio || !(precio.descuentoTotalPorcentaje > 0)) return <span className={styles.sinDescuento}>0%</span>;
@@ -220,6 +222,7 @@ export default function ListaPreciosCatalogo() {
     {
       key: 'precioFinalArs',
       header: 'Precio final',
+      align: 'right',
       render: (item) => {
         const precio = precios.get(item.id);
         return (
@@ -236,7 +239,7 @@ export default function ListaPreciosCatalogo() {
       header: 'IVA',
       render: (item) => <span className={styles.ivaTag}>{item.iva}%</span>,
       sortable: true,
-      align: 'center',
+      align: 'right',
       width: '1%',
     },
     {

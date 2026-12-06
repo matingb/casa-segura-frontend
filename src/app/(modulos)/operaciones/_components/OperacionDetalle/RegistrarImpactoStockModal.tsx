@@ -194,11 +194,11 @@ export default function RegistrarImpactoStockModal({
             <thead>
               <tr>
                 <th>Producto</th>
-                <th>Total</th>
-                <th>{esCompra ? 'Recibido' : 'Impactado'}</th>
-                <th>Pendiente</th>
+                <th className={styles.num}>Total</th>
+                <th className={styles.num}>{esCompra ? 'Recibido' : 'Impactado'}</th>
+                <th className={styles.num}>Pendiente</th>
                 <th>Última modificación</th>
-                <th>{esCompra ? 'A recibir' : 'A impactar'}<MarcaObligatoria /></th>
+                <th className={styles.num}>{esCompra ? 'A recibir' : 'A impactar'}<MarcaObligatoria /></th>
               </tr>
             </thead>
             <tbody>
@@ -210,11 +210,11 @@ export default function RegistrarImpactoStockModal({
                       <strong>{item.productoNombre}</strong>
                       {item.productoCodigo && <span className={styles.codigo}>{item.productoCodigo}</span>}
                     </td>
-                    <td>{item.cantidad}</td>
-                    <td>{item.cantidadImpactadaStock ?? 0}</td>
-                    <td>{pendiente}</td>
+                    <td className={styles.num}>{item.cantidad}</td>
+                    <td className={styles.num}>{item.cantidadImpactadaStock ?? 0}</td>
+                    <td className={styles.num}>{pendiente}</td>
                     <td>{item.ultimaModificacionStock ? formatFecha(item.ultimaModificacionStock) : 'Sin impactos'}</td>
-                    <td>
+                    <td className={styles.num}>
                       <Input
                         label=""
                         aria-label={`Cantidad a impactar de ${item.productoNombre}`}

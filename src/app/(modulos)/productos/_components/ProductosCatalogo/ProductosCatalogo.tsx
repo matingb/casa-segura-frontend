@@ -102,6 +102,7 @@ export default function ProductosCatalogo({ busquedaInicial }: { busquedaInicial
     {
       key: 'precioBase',
       header: 'Precio base',
+      align: 'right',
       render: (producto) => (
         <CeldaPrecioCompacta
           ars={producto.precio?.ars ?? producto.precioBase}
@@ -113,6 +114,7 @@ export default function ProductosCatalogo({ busquedaInicial }: { busquedaInicial
     {
       key: 'costoReposicionBase',
       header: 'Costo base',
+      align: 'right',
       render: (producto) => (
         <CeldaPrecioCompacta
           ars={producto.costo ? producto.costo.ars : producto.costoReposicionBase}
