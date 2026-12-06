@@ -12,7 +12,7 @@ import Combobox from '../../../../../components/ui/Combobox/Combobox';
 import Pagination from '../../../../../components/ui/Pagination/Pagination';
 import { StockItem } from '../../../../../lib/types/Stock';
 import { useListaPrecios } from '../../_hooks/useListaPrecios';
-import { formatARS, formatPorcentaje, formatUSD } from '../../../../../lib/utils/formatters';
+import { formatARS, formatPorcentaje } from '../../../../../lib/utils/formatters';
 import { nombreNivel, ordenarAportes, porcentajesDescuento } from '../../../../../lib/utils/niveles-descuento';
 import Tooltip from '../../../../../components/ui/Tooltip/Tooltip';
 import { exportarListaPreciosExcel } from '../../_lib/exportExcel';
@@ -23,7 +23,7 @@ import { COLUMNA_IMAGEN_PDF, EXPORT_COLUMNS, PDF_EXPORT_COLUMNS, DEFAULT_EXPORT_
 import styles from './ListaPreciosCatalogo.module.css';
 import ContextoPrecios from '../../../../../components/ContextoPrecios';
 import CeldaProducto from '../../../../../components/ui/Table/CeldaProducto';
-import CeldaPrecio from '../../../../../components/ui/Table/CeldaPrecio';
+import { CeldaPrecioCompacta } from '../../../../../components/ui/Table/CeldaPrecio';
 import CeldaMargen from '../../../../../components/ui/Table/CeldaMargen';
 import CeldaTexto from '../../../../../components/ui/Table/CeldaTexto';
 import ChipClasificacion from '../../../../../components/ui/Table/ChipClasificacion';
@@ -227,9 +227,9 @@ export default function ListaPreciosCatalogo() {
       render: (item) => {
         const precio = precios.get(item.id);
         return (
-          <CeldaPrecio
-            ars={formatARS(precio?.precioFinalArs ?? null)}
-            usd={formatUSD(precio?.precioFinalUsd ?? null)}
+          <CeldaPrecioCompacta
+            ars={precio?.precioFinalArs ?? null}
+            usd={precio?.precioFinalUsd ?? null}
           />
         );
       },
