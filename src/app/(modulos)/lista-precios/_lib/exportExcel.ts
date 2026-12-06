@@ -2,13 +2,15 @@ import * as XLSX from 'xlsx';
 import { StockItem } from '../../../../lib/types/Stock';
 import { ContextoMonetario } from '../../../../lib/types/Moneda';
 import { fechaArchivoBuenosAires, metadatosPrecios, numeroExcel, validarSnapshotPrecios } from '../../../../lib/utils/exportacion-precios';
-import { EXPORT_COLUMNS } from './exportColumns';
+import { agruparPorCategoriaYSubcategoria, EXPORT_COLUMNS } from './exportColumns';
 import { PreciosSucursal } from '../_hooks/useListaPrecios';
 
-export function crearLibroListaPrecios(items: StockItem[], selectedKeys: string[], sucursalNombre: string, getSubtipoNombre: (id: string) => string, contexto?: ContextoMonetario | null, precios: PreciosSucursal = new Map(), regionNombre?: string | null) {
+export function crearLibroListaPrecios(items: StockItem[], selectedKeys: string[], sucursalNombre: string, getSubtipoNombre: (id: string) => string, contexto?: ContextoMonetario | null, precios: PreciosSucursal = new Map(), regionNombre?: string | null, getCategoriaNombre?: (id: string) => string | null) {
   validarSnapshotPrecios(items.map(i => i.contextoMonetario), contexto);
   const columns = EXPORT_COLUMNS.filter(c => selectedKeys.includes(c.key));
-  const rows = items.map(item => {
+  const ordenados = agruparPorCategoriaYSubcategoria(items, getSubtipoNombre, getCategoriaNombre)
+    .flatMap((grupo) => grupo.subgrupos.flatMap((subgrupo) => subgrupo.items));
+  const rows = ordenados.map(item => {
     const row: Record<string, string | number | boolean | null> = {};
     for (const column of columns) row[column.label] = column.getValue(item, getSubtipoNombre(item.subtipoId), precios.get(item.id));
     row['Moneda de referencia'] = item.precio?.moneda_referencia ?? 'ARS';
@@ -22,8 +24,8 @@ export function crearLibroListaPrecios(items: StockItem[], selectedKeys: string[
   XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(metadatosPrecios(contexto, items.some(i => i.precio?.estado === 'LEGADO_PENDIENTE_REVISION'), sucursalNombre, undefined, regionNombre)), 'Referencia');
   return workbook;
 }
-export function exportarListaPreciosExcel(items: StockItem[], selectedKeys: string[], sucursalNombre: string, getSubtipoNombre: (id: string) => string, contexto?: ContextoMonetario | null, precios?: PreciosSucursal, regionNombre?: string | null) {
-  const workbook = crearLibroListaPrecios(items, selectedKeys, sucursalNombre, getSubtipoNombre, contexto, precios, regionNombre);
+export function exportarListaPreciosExcel(items: StockItem[], selectedKeys: string[], sucursalNombre: string, getSubtipoNombre: (id: string) => string, contexto?: ContextoMonetario | null, precios?: PreciosSucursal, regionNombre?: string | null, getCategoriaNombre?: (id: string) => string | null) {
+  const workbook = crearLibroListaPrecios(items, selectedKeys, sucursalNombre, getSubtipoNombre, contexto, precios, regionNombre, getCategoriaNombre);
   const nombre = [sucursalNombre, regionNombre].filter(Boolean).join(' ').toLowerCase().replace(/[^a-z0-9]+/g, '-');
   XLSX.writeFile(workbook, `lista-precios-${nombre}-${fechaArchivoBuenosAires()}.xlsx`);
 }

@@ -50,3 +50,55 @@ export const DEFAULT_EXPORT_COLUMN_KEYS = [
   'iva',
   'activo',
 ];
+
+export interface SubgrupoExport {
+  subcategoria: string;
+  items: StockItem[];
+}
+
+export interface GrupoCategoriaExport {
+  categoria: string;
+  subgrupos: SubgrupoExport[];
+}
+
+const SIN_CATEGORIA = 'Sin categoría';
+const SIN_SUBCATEGORIA = 'Sin subcategoría';
+
+function compararEtiquetas(a: string, b: string, sinEtiqueta: string): number {
+  if (a === b) return 0;
+  if (a === sinEtiqueta) return 1;
+  if (b === sinEtiqueta) return -1;
+  return a.localeCompare(b);
+}
+
+/** Agrupa ítems por categoría (título mayor) y subcategoría (título menor) para exportación. */
+export function agruparPorCategoriaYSubcategoria(
+  items: StockItem[],
+  getSubtipoNombre: (id: string) => string,
+  getCategoriaNombre?: (id: string) => string | null
+): GrupoCategoriaExport[] {
+  const categorias = new Map<string, Map<string, StockItem[]>>();
+  for (const item of items) {
+    const categoria = getCategoriaNombre?.(item.subtipoId)?.trim() || SIN_CATEGORIA;
+    const subcategoria = getSubtipoNombre(item.subtipoId)?.trim() || SIN_SUBCATEGORIA;
+    let subgrupos = categorias.get(categoria);
+    if (!subgrupos) {
+      subgrupos = new Map();
+      categorias.set(categoria, subgrupos);
+    }
+    let lista = subgrupos.get(subcategoria);
+    if (!lista) {
+      lista = [];
+      subgrupos.set(subcategoria, lista);
+    }
+    lista.push(item);
+  }
+  return Array.from(categorias.entries())
+    .sort(([a], [b]) => compararEtiquetas(a, b, SIN_CATEGORIA))
+    .map(([categoria, subgrupos]) => ({
+      categoria,
+      subgrupos: Array.from(subgrupos.entries())
+        .sort(([a], [b]) => compararEtiquetas(a, b, SIN_SUBCATEGORIA))
+        .map(([subcategoria, grupoItems]) => ({ subcategoria, items: grupoItems })),
+    }));
+}

@@ -49,6 +49,14 @@ describe('Archivos del catálogo', () => {
     expect(ancho.internal.pageSize.getWidth()).toBeGreaterThan(pdf.internal.pageSize.getWidth());
     expect(ancho.getNumberOfPages()).toBeGreaterThan(1);
   });
+
+  it('al incluir Imagen no desplaza las filas de categoría/subcategoría hacia la derecha', () => {
+    const seleccionConImagen = ['imagen', 'nombre', 'marca', 'modelo', 'activo', 'precioVentaArs', 'precioVentaUsd', 'precioFinalArs', 'precioFinalUsd', 'iva'];
+    const pdf = crearPdfListaPrecios(items.slice(0, 2), seleccionConImagen, 'Centro', () => 'Subtipo', contexto);
+    const tabla = (pdf as unknown as { lastAutoTable: { body: Array<{ cells: Record<number, { x: number }> }> } }).lastAutoTable;
+    expect(tabla.body[0].cells[0].x).toBe(16);
+    expect(tabla.body[1].cells[0].x).toBe(16);
+  });
   it('rechaza mezclar versiones y usa la fecha de Buenos Aires', () => {
     expect(() => crearLibroListaPrecios([{ ...items[0], contextoMonetario: { ...contexto, cotizacion_version: '4' } }], ['codigo'], 'Centro', () => '', contexto)).toThrow('distintos contextos');
     const otroPdv = { ...contexto, origen: 'SUCURSAL' as const, sucursal_id: 'sucursal-2', sucursal_nombre: 'Norte' };

@@ -117,7 +117,7 @@ describe('ListaPreciosCatalogo exportación', () => {
 
     await waitFor(() => expect(mocks.exportPdf).toHaveBeenCalledWith(
       lista.items, expect.arrayContaining(['imagen']), lista.sucursalNombre, lista.getSubtipoNombre,
-      lista.contexto, lista.precios, lista.regionNombre, miniaturas,
+      lista.contexto, lista.precios, lista.regionNombre, miniaturas, lista.getCategoriaNombre,
     ));
     expect(mocks.cargarMiniaturasPdf).toHaveBeenCalledWith(lista.items);
   });

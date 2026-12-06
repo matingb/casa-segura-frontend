@@ -84,8 +84,8 @@ export function useListaPrecios() {
   const aplicarFiltroQuery = query.onFilterChange;
   const { getSubtipoNombre, getTipoIdDeSubtipo, getTipoNombre } = useClasificacion();
   const getCategoriaNombre = useCallback((subtipoId: string) => {
-    const tipoId = getTipoIdDeSubtipo(subtipoId);
-    return tipoId ? getTipoNombre(tipoId) : null;
+    const tipoId = getTipoIdDeSubtipo?.(subtipoId);
+    return tipoId ? getTipoNombre?.(tipoId) ?? null : null;
   }, [getTipoIdDeSubtipo, getTipoNombre]);
   const getValor = useCallback((item: StockItem, key: string, precios: PreciosSucursal): string | number | null => {
     if (key === 'categoria') return getCategoriaNombre(item.subtipoId);

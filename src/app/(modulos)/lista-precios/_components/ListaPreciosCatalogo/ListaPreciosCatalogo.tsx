@@ -121,7 +121,6 @@ export default function ListaPreciosCatalogo() {
     setFormatoExportacion(null);
     exportacionAbierta.current = null;
     if (!vistaCapturadaVigente(captura)) return;
-    const exportar = captura.formato === 'PDF' ? exportarListaPreciosPdf : exportarListaPreciosExcel;
     const conImagenes = captura.formato === 'PDF' && selectedKeys.includes(COLUMNA_IMAGEN_PDF);
     void comprobar({
       contexto: captura.contexto,
@@ -131,7 +130,11 @@ export default function ListaPreciosCatalogo() {
         if (conImagenes && !vistaCapturadaVigente(captura)) throw new Error('La selección, los filtros o los precios cambiaron durante la descarga de imágenes.');
         await revalidarAcceso();
         if (!vistaCapturadaVigente(captura)) throw new Error('La selección, los filtros o los precios cambiaron durante la comprobación.');
-        exportar(captura.items, selectedKeys, captura.sucursalNombre, getSubtipoNombre, captura.contexto, captura.precios, captura.regionNombre, miniaturas);
+        if (captura.formato === 'PDF') {
+          exportarListaPreciosPdf(captura.items, selectedKeys, captura.sucursalNombre, getSubtipoNombre, captura.contexto, captura.precios, captura.regionNombre, miniaturas, getCategoriaNombre);
+        } else {
+          exportarListaPreciosExcel(captura.items, selectedKeys, captura.sucursalNombre, getSubtipoNombre, captura.contexto, captura.precios, captura.regionNombre, getCategoriaNombre);
+        }
       },
       actualizar: async () => {
         if (!vistaCapturadaVigente(captura)) throw new Error('La selección, los filtros o los precios cambiaron antes de actualizar la lista.');
@@ -150,7 +153,12 @@ export default function ListaPreciosCatalogo() {
             throw new Error('La selección, los filtros o los precios cambiaron durante la descarga de imágenes.');
           }
         }
-        exportar(nuevos.items, selectedKeys, nuevos.sucursalNombre, getSubtipoNombre, nuevos.contexto, nuevos.precios, nuevos.regionNombre ?? captura.regionNombre, miniaturas);
+        const regionFinal = nuevos.regionNombre ?? captura.regionNombre;
+        if (captura.formato === 'PDF') {
+          exportarListaPreciosPdf(nuevos.items, selectedKeys, nuevos.sucursalNombre, getSubtipoNombre, nuevos.contexto, nuevos.precios, regionFinal, miniaturas, getCategoriaNombre);
+        } else {
+          exportarListaPreciosExcel(nuevos.items, selectedKeys, nuevos.sucursalNombre, getSubtipoNombre, nuevos.contexto, nuevos.precios, regionFinal, getCategoriaNombre);
+        }
       },
     });
   };
