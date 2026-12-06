@@ -34,6 +34,7 @@ export default function RegionesConfiguracion({ onRegionesCargadas }: RegionesCo
   const [creando, setCreando] = useState(false);
   const [editandoId, setEditandoId] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>(FORM_VACIO);
+  const [formError, setFormError] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
   const descuentoInput = useRef<HTMLInputElement>(null);
 
@@ -74,6 +75,7 @@ export default function RegionesConfiguracion({ onRegionesCargadas }: RegionesCo
   const abrirCreacion = () => {
     setEditandoId(null);
     setForm(FORM_VACIO);
+    setFormError(null);
     setCreando(true);
   };
 
@@ -81,6 +83,7 @@ export default function RegionesConfiguracion({ onRegionesCargadas }: RegionesCo
     if (!r.puedeModificar) return;
     setCreando(false);
     setEditandoId(r.id);
+    setFormError(null);
     setForm({
       nombre: r.nombre,
       descuento: String(r.descuento),
@@ -91,18 +94,24 @@ export default function RegionesConfiguracion({ onRegionesCargadas }: RegionesCo
   const cerrarForm = () => {
     setCreando(false);
     setEditandoId(null);
+    setFormError(null);
     setForm(FORM_VACIO);
   };
 
   const guardar = async () => {
+    setFormError(null);
     const nombre = form.nombre.trim();
     if (!nombre) {
-      showError('El nombre de la región es obligatorio.');
+      const msg = 'El nombre de la región es obligatorio.';
+      setFormError(msg);
+      showError(msg);
       return;
     }
     const descuento = Number(form.descuento);
     if (descuentoInput.current?.validity.badInput || !Number.isFinite(descuento) || descuento < 0 || descuento > 100) {
-      showError('El descuento debe ser un porcentaje entre 0% y 100%.');
+      const msg = 'El descuento debe ser un porcentaje entre 0% y 100%.';
+      setFormError(msg);
+      showError(msg);
       return;
     }
 
@@ -118,7 +127,9 @@ export default function RegionesConfiguracion({ onRegionesCargadas }: RegionesCo
       cerrarForm();
       await cargar();
     } catch (err) {
-      showError(err instanceof Error ? err.message : 'Error al guardar la región');
+      const msg = err instanceof Error ? err.message : 'Error al guardar la región';
+      setFormError(msg);
+      showError(msg);
     } finally {
       setGuardando(false);
     }
@@ -235,6 +246,8 @@ export default function RegionesConfiguracion({ onRegionesCargadas }: RegionesCo
           Una región puede agrupar varios puntos de venta, o ninguno por ahora. Sin puntos de venta no se puede asignar a clientes ni aplica en listas de precios.
         </span>
       </div>
+
+      {formError && <p className={styles.formError} role="alert">{formError}</p>}
 
       <div className={styles.formActions}>
         <button type="button" className={styles.btnSecondary} onClick={cerrarForm} disabled={guardando}>
