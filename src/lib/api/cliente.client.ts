@@ -14,7 +14,12 @@ export function mapApiClienteToCliente(apiCli: any): Cliente {
     razonSocial: apiCli.razon_social ?? '',
     nombreContacto: apiCli.nombre_contacto ?? '',
     sucursales: Array.isArray(apiCli.sucursales)
-      ? apiCli.sucursales.map((s: any) => ({ id: s.id, nombre: s.nombre ?? '' }))
+      ? apiCli.sucursales.map((s: any) => ({
+          id: s.id,
+          nombre: s.nombre ?? '',
+          regionId: s.region_id ?? null,
+          regionNombre: s.region_nombre ?? null,
+        }))
       : [],
     tipoDocumento: apiCli.tipo_documento ?? '',
     nroDocumento: apiCli.nro_documento ?? '',

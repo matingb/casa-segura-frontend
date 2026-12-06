@@ -33,6 +33,9 @@ vi.mock('../../../../lib/api/cliente.client', () => ({
 vi.mock('../../../../lib/api/sucursal.client', () => ({
   sucursalClient: { obtenerParaAdmin: mocks.obtenerParaAdmin },
 }));
+vi.mock('../../../../lib/api/region.client', () => ({
+  regionClient: { obtenerTodas: vi.fn().mockResolvedValue([]) },
+}));
 vi.mock('../../../../lib/api/cliente-descuento.client', () => ({
   clienteDescuentoClient: { obtenerDescuentos: mocks.obtenerDescuentos },
 }));

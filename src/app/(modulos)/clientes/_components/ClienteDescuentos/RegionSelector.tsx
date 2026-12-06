@@ -90,7 +90,10 @@ export default function RegionSelector({ clienteId, sucursales, regionesAsignada
         {sucursales.map(sucursal => {
           const asignada = regionesAsignadas.find(r => r.sucursalId === sucursal.id);
           const opciones = regionesPorSucursal[sucursal.id] ?? [];
-          const elegidaId = eleccion[sucursal.id] ?? '';
+          const unicaOpcion = !cargando && opciones.length === 1 ? opciones[0] : undefined;
+          const elegidaManual = eleccion[sucursal.id];
+          const elegidaValida = elegidaManual && opciones.some(o => o.id === elegidaManual) ? elegidaManual : undefined;
+          const elegidaId = elegidaValida ?? (unicaOpcion ? unicaOpcion.id : '');
           const elegida = opciones.find(o => o.id === elegidaId);
           const guardando = guardandoId === sucursal.id;
           let motivoAsignar: string | undefined;
@@ -118,11 +121,14 @@ export default function RegionSelector({ clienteId, sucursales, regionesAsignada
                     label="Región"
                     aria-label={`Región para ${sucursal.nombre}`}
                     aria-required="true"
+                    required
                     value={elegidaId}
                     onChange={(e) => setEleccion(prev => ({ ...prev, [sucursal.id]: e.target.value }))}
                     disabled={cargando || guardando || opciones.length === 0}
                   >
-                    <option value="">{cargando ? 'Cargando…' : opciones.length === 0 ? 'Este punto de venta no tiene regiones' : asignada ? 'Cambiar región…' : 'Elegí una región'}</option>
+                    {!unicaOpcion && (
+                      <option value="">{cargando ? 'Cargando…' : opciones.length === 0 ? 'Este punto de venta no tiene regiones' : asignada ? 'Cambiar región…' : 'Elegí una región'}</option>
+                    )}
                     {opciones.map(o => <option key={o.id} value={o.id}>{o.nombre} ({formatPorcentaje(Number(o.descuento))})</option>)}
                   </Select>
                 </div>

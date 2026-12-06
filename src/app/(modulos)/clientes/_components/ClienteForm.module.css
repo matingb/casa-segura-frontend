@@ -418,8 +418,67 @@
 .sucursalesPicker {
   display: flex;
   flex-direction: column;
-  gap: 0.6rem;
-  max-width: 320px;
+  gap: 0.75rem;
+}
+
+.asignacionFila {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 0.75rem 1rem;
+  align-items: end;
+}
+
+.asignacionAviso {
+  grid-column: 1 / -1;
+  margin: -0.25rem 0 0;
+  color: var(--color-text-muted);
+  font-size: 0.8rem;
+}
+
+.btnQuitarFila {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-elevated);
+  color: var(--color-text-muted);
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.btnQuitarFila:hover:not(:disabled) {
+  color: var(--color-danger);
+  border-color: var(--color-danger);
+  background: rgba(239, 68, 68, 0.06);
+}
+
+.btnAgregarSucursal {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.65rem;
+  border-radius: 8px;
+  border: 1px dashed var(--color-border);
+  background: transparent;
+  color: var(--color-primary);
+  font-size: 0.82rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.btnAgregarSucursal:hover:not(:disabled) {
+  background: var(--color-primary-soft);
+  border-color: var(--color-primary);
+}
+
+.btnAgregarSucursal:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 /* Mismo chip que usa FilterBar para los filtros activos. */
@@ -508,7 +567,8 @@
   .gridWide,
   .detailGrid,
   .detailGridWide,
-  .detailGrid2Col {
+  .detailGrid2Col,
+  .asignacionFila {
     grid-template-columns: 1fr;
   }
 

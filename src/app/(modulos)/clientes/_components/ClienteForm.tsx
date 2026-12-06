@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { X, FileDown, Pencil, User, Percent, Building2, MapPin, ArrowLeft, Trash2 } from 'lucide-react';
+import { X, Plus, FileDown, Pencil, User, Percent, Building2, MapPin, ArrowLeft, Trash2 } from 'lucide-react';
 import Card from '../../../../components/ui/Card/Card';
 import Button from '../../../../components/ui/Button/Button';
 import BotonConMotivo, { SIN_CAMBIOS } from '../../../../components/ui/Button/BotonConMotivo';
@@ -24,6 +24,7 @@ import { clienteClient } from '../../../../lib/api/cliente.client';
 import { CatalogoApiError } from '../../../../lib/api/apiError';
 import { useClienteDetalle } from '../_hooks/useClienteDetalle';
 import { Sucursal, sucursalClient } from '../../../../lib/api/sucursal.client';
+import { Region, regionClient } from '../../../../lib/api/region.client';
 import { useToast } from '../../../../context/ToastContext';
 import { formatPorcentaje, parseNum } from '../../../../lib/utils/formatters';
 import ClienteDescuentos from './ClienteDescuentos/ClienteDescuentos';
@@ -37,6 +38,23 @@ interface ClienteFormProps {
   cliente?: Cliente;
   clienteId?: string;
   readOnly?: boolean;
+}
+
+interface AsignacionSucursalRegion {
+  id: number;
+  sucursalId: string;
+  regionId: string;
+}
+
+function asignacionesIniciales(cliente?: Cliente): AsignacionSucursalRegion[] {
+  if (cliente && cliente.sucursales.length > 0) {
+    return cliente.sucursales.map((s, idx) => ({
+      id: idx + 1,
+      sucursalId: s.id,
+      regionId: s.regionId ?? '',
+    }));
+  }
+  return [{ id: 1, sucursalId: '', regionId: '' }];
 }
 
 function focusNextField(current: HTMLElement, form: HTMLFormElement | null) {
@@ -66,61 +84,135 @@ export default function ClienteForm({ title, cliente: clienteProp, clienteId, re
   // Solo puntos de venta asignados al usuario. Los inactivos pueden seguir
   // mostrándose si ya forman parte de este cliente; para agregar se ofrecen activos.
   const [sucursales, setSucursales] = useState<Sucursal[]>([]);
+  const [regiones, setRegiones] = useState<Region[]>([]);
   const [loadingSucursales, setLoadingSucursales] = useState(true);
   const requestSucursales = useRef(0);
   const [tipoCliente, setTipoCliente] = useState<TipoCliente>('persona');
   const [tipoDocumento, setTipoDocumento] = useState('');
   const [condicionIva, setCondicionIva] = useState('');
-  const [sucursalIds, setSucursalIds] = useState<string[]>([]);
+  const [asignaciones, setAsignaciones] = useState<AsignacionSucursalRegion[]>(() => asignacionesIniciales(clienteProp));
+  const [clienteSincronizado, setClienteSincronizado] = useState<Cliente | undefined>(clienteProp);
+  const sucursalesActivasKey = useMemo(
+    () => sucursalesActivasContexto.map((s) => s.id).sort().join('|'),
+    [sucursalesActivasContexto]
+  );
   useEffect(() => {
+    let activo = true;
     const cargar = async () => {
       const version = ++requestSucursales.current;
       setLoadingSucursales(true);
       try {
-        const lista = await sucursalClient.obtenerParaAdmin();
-        if (version !== requestSucursales.current) return;
+        const [lista, listaRegiones] = await Promise.all([
+          sucursalClient.obtenerParaAdmin(),
+          regionClient.obtenerTodas(true).catch(() => [] as Region[]),
+        ]);
+        if (!activo || version !== requestSucursales.current) return;
         setSucursales(lista);
-        setSucursalIds((prev) => prev.filter((id) => lista.some((sucursal) => sucursal.id === id)));
+        setRegiones(listaRegiones);
+        setAsignaciones((prev) => {
+          const filtradas = prev.filter((a) => !a.sucursalId || lista.some((sucursal) => sucursal.id === a.sucursalId));
+          return filtradas.length > 0 ? filtradas : [{ id: 1, sucursalId: '', regionId: '' }];
+        });
       } catch (err) {
-        if (version !== requestSucursales.current) return;
+        if (!activo || version !== requestSucursales.current) return;
         setSucursales([]);
-        setSucursalIds([]);
+        setRegiones([]);
+        setAsignaciones([{ id: 1, sucursalId: '', regionId: '' }]);
         showError(err instanceof Error ? err.message : 'Error al cargar sucursales');
       } finally {
-        if (version === requestSucursales.current) setLoadingSucursales(false);
+        if (activo && version === requestSucursales.current) setLoadingSucursales(false);
       }
     };
     const recargarPorAlcance = () => {
-      requestSucursales.current++;
       setSucursales([]);
+      setRegiones([]);
       void cargar();
     };
     void cargar();
     window.addEventListener('alcance-pdv-revocado', recargarPorAlcance);
     window.addEventListener('focus', recargarPorAlcance);
     return () => {
-      requestSucursales.current++;
+      activo = false;
       window.removeEventListener('alcance-pdv-revocado', recargarPorAlcance);
       window.removeEventListener('focus', recargarPorAlcance);
     };
-  }, [showError, sucursalesActivasContexto]);
-  const agregarSucursal = (id: string) => {
-    setSucursalIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
+  }, [showError, sucursalesActivasKey]);
+
+  const sucursalesActivasDisponibles = useMemo(
+    () => sucursales.filter((s) => s.activo && sucursalesActivasContexto.some((actual) => actual.id === s.id)),
+    [sucursales, sucursalesActivasContexto]
+  );
+
+  const obtenerSucursalesParaFila = useCallback(
+    (fila: AsignacionSucursalRegion) => {
+      const usadasEnOtras = new Set(
+        asignaciones.filter((a) => a.id !== fila.id && a.sucursalId).map((a) => a.sucursalId)
+      );
+      const activasLibres = sucursalesActivasDisponibles.filter((s) => !usadasEnOtras.has(s.id));
+      const actual = fila.sucursalId ? sucursales.find((s) => s.id === fila.sucursalId) : undefined;
+      if (actual && !actual.activo && !activasLibres.some((s) => s.id === actual.id)) {
+        return [actual, ...activasLibres];
+      }
+      return activasLibres;
+    },
+    [asignaciones, sucursales, sucursalesActivasDisponibles]
+  );
+
+  const cambiarRegionFila = (filaId: number, nextRegionId: string) => {
+    setAsignaciones((prev) =>
+      prev.map((fila) => {
+        if (fila.id !== filaId) return fila;
+        if (!nextRegionId) return { ...fila, regionId: '' };
+        const region = regiones.find((r) => r.id === nextRegionId);
+        const candidatas = obtenerSucursalesParaFila(fila).filter((s) =>
+          region?.sucursales.some((rs) => rs.id === s.id)
+        );
+        const sucursalSigueValida = fila.sucursalId && candidatas.some((s) => s.id === fila.sucursalId);
+        const nextSucursalId = sucursalSigueValida
+          ? fila.sucursalId
+          : candidatas.length === 1
+            ? candidatas[0].id
+            : '';
+        return { ...fila, regionId: nextRegionId, sucursalId: nextSucursalId };
+      })
+    );
   };
 
-  const quitarSucursal = (id: string) => {
-    setSucursalIds((prev) => prev.filter((s) => s !== id));
+  const cambiarSucursalFila = (filaId: number, nextSucursalId: string) => {
+    setAsignaciones((prev) =>
+      prev.map((fila) => {
+        if (fila.id !== filaId) return fila;
+        if (!nextSucursalId) return { ...fila, sucursalId: '' };
+        const candidatas = regiones.filter((r) => r.sucursales.some((s) => s.id === nextSucursalId));
+        const regionSigueValida = fila.regionId && candidatas.some((r) => r.id === fila.regionId);
+        const nextRegionId = regionSigueValida
+          ? fila.regionId
+          : candidatas.length === 1
+            ? candidatas[0].id
+            : '';
+        return { ...fila, sucursalId: nextSucursalId, regionId: nextRegionId };
+      })
+    );
   };
 
-  // Los chips respetan el orden en que se fueron agregando.
-  const sucursalesSeleccionadas = sucursalIds
-    .map((id) => sucursales.find((s) => s.id === id))
-    .filter((s): s is Sucursal => s !== undefined && (!s.activo || sucursalesActivasContexto.some((actual) => actual.id === s.id)));
+  const agregarFilaAsignacion = () => {
+    setAsignaciones((prev) => {
+      const nextId = Math.max(0, ...prev.map((a) => a.id)) + 1;
+      return [...prev, { id: nextId, sucursalId: '', regionId: '' }];
+    });
+  };
 
-  // El desplegable solo ofrece lo que todavía no está elegido.
-  const sucursalesDisponibles = sucursales
-    .filter((s) => s.activo && sucursalesActivasContexto.some((actual) => actual.id === s.id) && !sucursalIds.includes(s.id))
-    .map((s) => ({ value: s.id, label: s.nombre }));
+  const quitarFilaAsignacion = (filaId: number) => {
+    setAsignaciones((prev) => {
+      const restantes = prev.filter((a) => a.id !== filaId);
+      return restantes.length > 0 ? restantes : [{ id: 1, sucursalId: '', regionId: '' }];
+    });
+  };
+
+  const puedeAgregarSucursal = useMemo(() => {
+    const usadas = new Set(asignaciones.map((a) => a.sucursalId).filter(Boolean));
+    return sucursalesActivasDisponibles.some((s) => !usadas.has(s.id)) && asignaciones.every((a) => Boolean(a.sucursalId));
+  }, [asignaciones, sucursalesActivasDisponibles]);
 
   const isEditing = Boolean(cliente?.id);
   const formRef = useRef<HTMLFormElement>(null);
@@ -178,7 +270,13 @@ export default function ClienteForm({ title, cliente: clienteProp, clienteId, re
     entries.push(['tipoCliente', tipoCliente]);
     entries.push(['tipoDocumento', tipoDocumento]);
     entries.push(['condicionIva', condicionIva]);
-    entries.push(['sucursalIds', [...sucursalIds].sort().join(',')]);
+    entries.push([
+      'asignaciones',
+      asignaciones
+        .map((a) => `${a.sucursalId}:${a.regionId}`)
+        .sort()
+        .join(','),
+    ]);
     entries.sort(([a], [b]) => a.localeCompare(b));
     return JSON.stringify(entries);
   };
@@ -188,23 +286,24 @@ export default function ClienteForm({ title, cliente: clienteProp, clienteId, re
     setHasChanges(serializeForm() !== snapshotRef.current);
   };
 
+  if (cliente !== clienteSincronizado) {
+    setClienteSincronizado(cliente);
+    if (cliente) {
+      setTipoCliente(cliente.tipoCliente ?? 'persona');
+      setTipoDocumento(cliente.tipoDocumento ?? '');
+      setCondicionIva(cliente.condicionIva ?? '');
+      setAsignaciones(asignacionesIniciales(cliente));
+      setHasChanges(false);
+    }
+  }
+
   useEffect(() => {
     if (!readOnly || inlineEditing) nombreInputRef.current?.focus();
   }, [readOnly, inlineEditing]);
 
   useEffect(() => {
-    if (cliente) {
-      setTipoCliente(cliente.tipoCliente ?? 'persona');
-      setTipoDocumento(cliente.tipoDocumento ?? '');
-      setCondicionIva(cliente.condicionIva ?? '');
-      setSucursalIds((cliente.sucursales ?? []).map((s) => s.id));
-    }
-  }, [cliente]);
-
-  useEffect(() => {
     if (isEditing && cliente) {
       snapshotRef.current = serializeForm();
-      setHasChanges(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cliente]);
@@ -214,7 +313,7 @@ export default function ClienteForm({ title, cliente: clienteProp, clienteId, re
       checkForChanges();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tipoCliente, tipoDocumento, condicionIva, sucursalIds]);
+  }, [tipoCliente, tipoDocumento, condicionIva, asignaciones]);
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -235,31 +334,67 @@ export default function ClienteForm({ title, cliente: clienteProp, clienteId, re
       return;
     }
 
-    if (!isEditing && sucursalIds.length === 0) {
-      const message = 'Seleccioná al menos una sucursal para el cliente.';
-      setSubmitError(message);
-      showError(message);
-      return;
+    const asignacionesConSucursal = asignaciones.filter((a) => Boolean(a.sucursalId));
+    if (!isEditing) {
+      if (asignacionesConSucursal.length === 0) {
+        const message = 'Seleccioná al menos una sucursal para el cliente.';
+        setSubmitError(message);
+        showError(message);
+        return;
+      }
+      if (asignaciones.some((a) => !a.sucursalId || !a.regionId)) {
+        const message = 'Seleccioná una sucursal y una región para el cliente.';
+        setSubmitError(message);
+        showError(message);
+        return;
+      }
+    } else {
+      const asignacionesOriginales = asignacionesIniciales(cliente);
+      const cambioAsignaciones =
+        asignacionesConSucursal.length !== asignacionesOriginales.length ||
+        asignacionesConSucursal.some(
+          (a, i) =>
+            a.sucursalId !== asignacionesOriginales[i]?.sucursalId ||
+            a.regionId !== asignacionesOriginales[i]?.regionId
+        );
+      if (asignacionesConSucursal.length === 0) {
+        const message = 'El cliente debe conservar al menos una sucursal asociada.';
+        setSubmitError(message);
+        showError(message);
+        return;
+      }
+      if (cambioAsignaciones && asignacionesConSucursal.some((a) => !a.regionId)) {
+        const message = 'Seleccioná una región para cada sucursal del cliente.';
+        setSubmitError(message);
+        showError(message);
+        return;
+      }
     }
+
+    const sucursalIds = asignacionesConSucursal.map((a) => a.sucursalId);
+    const regionesPorSucursal = asignacionesConSucursal
+      .filter((a) => Boolean(a.regionId))
+      .map((a) => ({ sucursal_id: a.sucursalId, region_id: a.regionId }));
 
     const body = {
       nombre,
-      tipo_cliente:         tipoCliente,
-      razon_social:         texto('razonSocial'),
-      nombre_contacto:      texto('nombreContacto'),
-      sucursal_ids:         sucursalIds,
-      tipo_documento:       tipoDocumento || null,
-      nro_documento:        texto('nroDocumento'),
-      condicion_iva:        condicionIva.trim() || null,
-      email:                texto('email'),
-      telefono:             texto('telefono'),
-      direccion:            texto('direccion'),
-      localidad:            texto('localidad'),
-      provincia:            texto('provincia'),
-      codigo_postal:        texto('codigoPostal'),
-      descuento_porcentaje: parseNum(formData.get('descuentoPorcentaje'), 2),
-      observaciones:        texto('observaciones'),
-      activo:               formData.get('activo') === 'true',
+      tipo_cliente:          tipoCliente,
+      razon_social:          texto('razonSocial'),
+      nombre_contacto:       texto('nombreContacto'),
+      sucursal_ids:          sucursalIds,
+      ...(regionesPorSucursal.length > 0 ? { regiones_por_sucursal: regionesPorSucursal } : {}),
+      tipo_documento:        tipoDocumento || null,
+      nro_documento:         texto('nroDocumento'),
+      condicion_iva:         condicionIva.trim() || null,
+      email:                 texto('email'),
+      telefono:              texto('telefono'),
+      direccion:             texto('direccion'),
+      localidad:             texto('localidad'),
+      provincia:             texto('provincia'),
+      codigo_postal:         texto('codigoPostal'),
+      descuento_porcentaje:  parseNum(formData.get('descuentoPorcentaje'), 2),
+      observaciones:         texto('observaciones'),
+      activo:                formData.get('activo') === 'true',
     };
 
     try {
@@ -270,7 +405,7 @@ export default function ClienteForm({ title, cliente: clienteProp, clienteId, re
         const resultado = await clienteClient.actualizar(cliente!.id, body);
         if (resultado.accesoRevocado) {
           limpiarClienteCargado('Ya no tenés puntos de venta asociados a este cliente.');
-          setSucursalIds([]);
+          setAsignaciones([{ id: 1, sucursalId: '', regionId: '' }]);
           setTotalDescuentos(0);
           setShowListaPreciosModal(false);
           setActiveTab('info');
@@ -311,7 +446,7 @@ export default function ClienteForm({ title, cliente: clienteProp, clienteId, re
     setTipoCliente(cliente.tipoCliente ?? 'persona');
     setTipoDocumento(cliente.tipoDocumento ?? '');
     setCondicionIva(cliente.condicionIva ?? '');
-    setSucursalIds((cliente.sucursales ?? []).map((s) => s.id));
+    setAsignaciones(asignacionesIniciales(cliente));
     setHasChanges(false);
     setSubmitError(null);
     setInlineEditing(false);
@@ -381,42 +516,96 @@ export default function ClienteForm({ title, cliente: clienteProp, clienteId, re
     >
       <div className={styles.section}>
         <h2 className={styles.sectionTitle}>
-          Sucursales{!isEditing && <span className={styles.requiredMark}>*</span>}
+          Sucursal y región{!isEditing && <span className={styles.requiredMark}>*</span>}
         </h2>
         {isEditing && <p className={styles.scopeHint}>Los cambios comerciales del cliente y sus descuentos son comunes para la empresa. Acá podés administrar solo los puntos de venta asignados a tu usuario; si quitás el último punto visible, perderás acceso al cliente.</p>}
         <div className={styles.sucursalesPicker}>
-          <Combobox
-            label="Agregar sucursal"
-            options={sucursalesDisponibles}
-            value=""
-            onChange={(val) => {
-              if (val) agregarSucursal(val);
-            }}
-            placeholder={
-              sucursales.length > 0 && sucursalesDisponibles.length === 0
-                ? 'Todas las sucursales agregadas'
-                : 'Seleccionar sucursal'
-            }
-            disabled={sucursalesDisponibles.length === 0}
-            loading={loadingSucursales}
-            tabIndex={1}
-          />
+          {asignaciones.map((fila) => {
+            const sucursalesParaFila = obtenerSucursalesParaFila(fila);
+            const regionElegida = fila.regionId ? regiones.find((r) => r.id === fila.regionId) : undefined;
+            const regionesDeSucursal = fila.sucursalId
+              ? regiones.filter((r) => r.sucursales.some((s) => s.id === fila.sucursalId))
+              : [];
+            const regionesVisibles = fila.sucursalId && !fila.regionId
+              ? regionesDeSucursal
+              : regiones.filter((r) => sucursalesParaFila.some((s) => r.sucursales.some((rs) => rs.id === s.id)));
+            const regionGuardada = fila.regionId && !regionesVisibles.some((r) => r.id === fila.regionId)
+              ? [{
+                  value: fila.regionId,
+                  label: cliente?.sucursales.find((s) => s.id === fila.sucursalId)?.regionNombre ?? 'Región asignada',
+                }]
+              : [];
+            const regionOptions = [
+              ...regionGuardada,
+              ...regionesVisibles.map((r) => ({ value: r.id, label: r.nombre })),
+            ];
 
-          {sucursalesSeleccionadas.length > 0 && (
-            <div className={styles.chips}>
-              {sucursalesSeleccionadas.map((s) => (
-                <span key={s.id} className={styles.chip}>
-                  {s.nombre}
+            const sucursalesVisibles = fila.regionId && !fila.sucursalId && regionElegida
+              ? sucursalesParaFila.filter((s) => regionElegida.sucursales.some((rs) => rs.id === s.id))
+              : sucursalesParaFila;
+            const sucursalOptions = sucursalesVisibles.map((s) => ({ value: s.id, label: s.nombre }));
+
+            const sinRegionesEnSucursal = !loadingSucursales && Boolean(fila.sucursalId) && regionesDeSucursal.length === 0 && !fila.regionId;
+            const sinSucursalesEnRegion = !loadingSucursales && Boolean(fila.regionId) && !fila.sucursalId && sucursalesVisibles.length === 0;
+
+            return (
+              <div key={fila.id} className={styles.asignacionFila}>
+                <Combobox
+                  label="Región"
+                  options={regionOptions}
+                  value={fila.regionId}
+                  onChange={(val) => cambiarRegionFila(fila.id, val)}
+                  placeholder="Seleccionar región"
+                  disabled={isSaving}
+                  loading={loadingSucursales}
+                  required
+                  tabIndex={1}
+                />
+                <Combobox
+                  label="Sucursal"
+                  options={sucursalOptions}
+                  value={fila.sucursalId}
+                  onChange={(val) => cambiarSucursalFila(fila.id, val)}
+                  placeholder="Seleccionar sucursal"
+                  disabled={isSaving}
+                  loading={loadingSucursales}
+                  required
+                  tabIndex={1}
+                />
+                {asignaciones.length > 1 && (
                   <button
                     type="button"
-                    aria-label={`Quitar ${s.nombre}`}
-                    onClick={() => quitarSucursal(s.id)}
+                    className={styles.btnQuitarFila}
+                    aria-label={`Quitar sucursal ${sucursales.find((s) => s.id === fila.sucursalId)?.nombre ?? ''}`.trim()}
+                    onClick={() => quitarFilaAsignacion(fila.id)}
+                    disabled={isSaving}
                   >
-                    <X size={12} />
+                    <X size={14} />
                   </button>
-                </span>
-              ))}
-            </div>
+                )}
+                {sinRegionesEnSucursal && (
+                  <p className={styles.asignacionAviso}>
+                    Esta sucursal no tiene regiones activas asignadas. Configurá una en Configuración → Regiones.
+                  </p>
+                )}
+                {sinSucursalesEnRegion && (
+                  <p className={styles.asignacionAviso}>
+                    Esta región no tiene sucursales disponibles para agregar.
+                  </p>
+                )}
+              </div>
+            );
+          })}
+
+          {puedeAgregarSucursal && (
+            <button
+              type="button"
+              className={styles.btnAgregarSucursal}
+              onClick={agregarFilaAsignacion}
+              disabled={isSaving}
+            >
+              <Plus size={14} aria-hidden="true" /> Agregar otra sucursal
+            </button>
           )}
         </div>
       </div>
@@ -657,7 +846,7 @@ export default function ClienteForm({ title, cliente: clienteProp, clienteId, re
               {cliente.sucursales.length > 0 && (
                 <span className={styles.heroMetaItem}>
                   <span className={styles.heroMetaLabel}>Sucursales:</span>{' '}
-                  {cliente.sucursales.map((s) => s.nombre).join(', ')}
+                  {cliente.sucursales.map((s) => (s.regionNombre ? `${s.nombre} (${s.regionNombre})` : s.nombre)).join(', ')}
                 </span>
               )}
             </div>
@@ -819,7 +1008,7 @@ export default function ClienteForm({ title, cliente: clienteProp, clienteId, re
                           <div className={styles.sucursalChipsList}>
                             {cliente.sucursales.map((s) => (
                               <span key={s.id} className={styles.sucursalChip}>
-                                {s.nombre}
+                                {s.regionNombre ? `${s.nombre} · ${s.regionNombre}` : s.nombre}
                               </span>
                             ))}
                           </div>

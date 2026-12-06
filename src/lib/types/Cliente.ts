@@ -3,6 +3,8 @@ export type TipoCliente = 'persona' | 'empresa';
 export interface ClienteSucursal {
   id: string;
   nombre: string;
+  regionId?: string | null;
+  regionNombre?: string | null;
 }
 
 export interface Cliente {

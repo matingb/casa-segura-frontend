@@ -1,5 +1,6 @@
 'use client';
 
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Pencil, Eye, Plus, Phone, Mail } from 'lucide-react';
 import Card from '../../../../../components/ui/Card/Card';
@@ -9,21 +10,23 @@ import CeldaTexto from '../../../../../components/ui/Table/CeldaTexto';
 import TextoRecortado from '../../../../../components/ui/TextoRecortado/TextoRecortado';
 import Badge from '../../../../../components/ui/Badge/Badge';
 import Table, { TableColumn } from '../../../../../components/ui/Table/Table';
-import FilterBar from '../../../../../components/ui/FilterBar/FilterBar';
+import FilterBar, { FilterField } from '../../../../../components/ui/FilterBar/FilterBar';
 import Pagination from '../../../../../components/ui/Pagination/Pagination';
 import { Cliente, tipoClienteLabel } from '../../../../../lib/types/Cliente';
+import { Region } from '../../../../../lib/types/Region';
 import { clienteClient } from '../../../../../lib/api/cliente.client';
+import { regionClient } from '../../../../../lib/api/region.client';
 import { useCatalogoPaginado } from '../../../../../lib/hooks/useTableQuery';
 import { formatPorcentaje } from '../../../../../lib/utils/formatters';
 import styles from './ClientesCatalogo.module.css';
 
-const FILTER_FIELDS = [
+const BASE_FILTER_FIELDS: FilterField[] = [
   { key: 'region', label: 'Región' },
   { key: 'sucursal', label: 'Sucursal' },
   { key: 'provincia', label: 'Provincia' },
   { key: 'estado', label: 'Estado' },
 ];
-const SELECT_FILTER_FIELDS = FILTER_FIELDS.map(({ key }) => key);
+const SELECT_FILTER_FIELDS = BASE_FILTER_FIELDS.map(({ key }) => key);
 
 export default function ClientesCatalogo() {
   const router = useRouter();
@@ -40,10 +43,102 @@ export default function ClientesCatalogo() {
     sort,
     onSortChange,
     filters,
+    setFilters,
     onFilterChange,
     filterOptions,
     filtersLoading,
   } = useCatalogoPaginado(clienteClient, SELECT_FILTER_FIELDS);
+
+  const [regiones, setRegiones] = useState<Region[]>([]);
+  const [cargandoRegiones, setCargandoRegiones] = useState(true);
+  const regionesRequest = useRef(0);
+
+  useEffect(() => {
+    let activo = true;
+    const cargarRegiones = (silencioso = false) => {
+      const version = ++regionesRequest.current;
+      if (!silencioso) setCargandoRegiones(true);
+      regionClient
+        .obtenerTodas()
+        .then((lista) => {
+          if (activo && version === regionesRequest.current) setRegiones(lista);
+        })
+        .catch(() => {
+          // Si falla la carga de regiones, el filtro de sucursales mantiene las opciones generales.
+        })
+        .finally(() => {
+          if (activo && version === regionesRequest.current) setCargandoRegiones(false);
+        });
+    };
+
+    cargarRegiones(false);
+    const recargarPorAlcance = () => cargarRegiones(true);
+    window.addEventListener('alcance-pdv-revocado', recargarPorAlcance);
+    return () => {
+      activo = false;
+      window.removeEventListener('alcance-pdv-revocado', recargarPorAlcance);
+    };
+  }, []);
+
+  const regionSeleccionadaNombre = filters.region ?? '';
+  const regionSeleccionada = useMemo(
+    () => (regionSeleccionadaNombre ? regiones.find((r) => r.nombre === regionSeleccionadaNombre) ?? null : null),
+    [regiones, regionSeleccionadaNombre]
+  );
+
+  useEffect(() => {
+    if (cargandoRegiones || !regionSeleccionadaNombre) return;
+    if (!regionSeleccionada) {
+      setFilters((prev) => ({ ...prev, region: '', sucursal: '' }));
+      setPage(1);
+      return;
+    }
+    const sucursalesRegion = regionSeleccionada.sucursales;
+    if (sucursalesRegion.length === 1) {
+      const unica = sucursalesRegion[0].nombre;
+      if (filters.sucursal !== unica) {
+        setFilters((prev) => ({ ...prev, sucursal: unica }));
+        setPage(1);
+      }
+      return;
+    }
+    if (filters.sucursal && !sucursalesRegion.some((s) => s.nombre === filters.sucursal)) {
+      setFilters((prev) => ({ ...prev, sucursal: '' }));
+      setPage(1);
+    }
+  }, [cargandoRegiones, regionSeleccionadaNombre, regionSeleccionada, filters.sucursal, setFilters, setPage]);
+
+  const handleFilterChange = useCallback(
+    (columnKey: string, value: string) => {
+      if (columnKey === 'region') {
+        const region = value ? regiones.find((r) => r.nombre === value) : undefined;
+        const sucursalPorDefecto = region && region.sucursales.length === 1 ? region.sucursales[0].nombre : '';
+        setFilters((prev) => ({
+          ...prev,
+          region: value,
+          sucursal: sucursalPorDefecto,
+        }));
+        setPage(1);
+        return;
+      }
+      onFilterChange(columnKey, value);
+    },
+    [regiones, setFilters, setPage, onFilterChange]
+  );
+
+  const filterFields = useMemo<FilterField[]>(() => {
+    if (!regionSeleccionada) return BASE_FILTER_FIELDS;
+    const sucursalesRegion = regionSeleccionada.sucursales;
+    return BASE_FILTER_FIELDS.map((field) => {
+      if (field.key !== 'sucursal') return field;
+      return {
+        ...field,
+        options: sucursalesRegion.map((s) => ({ value: s.nombre, label: s.nombre })),
+        required: sucursalesRegion.length === 1,
+        placeholder: sucursalesRegion.length === 0 ? 'Sin sucursales' : undefined,
+      };
+    });
+  }, [regionSeleccionada]);
 
   // Cliente | Datos fiscales | Contacto | Sucursales | Estado | Acciones, con el
   // mismo criterio que Productos: agrupar datos en pocas columnas.
@@ -173,11 +268,11 @@ export default function ClientesCatalogo() {
           search={search}
           onSearchChange={onSearchChange}
           searchPlaceholder="Buscar por nombre, razón social, documento, email..."
-          fields={FILTER_FIELDS}
+          fields={filterFields}
           filters={filters}
-          onFilterChange={onFilterChange}
+          onFilterChange={handleFilterChange}
           filterOptions={filterOptions}
-          loading={filtersLoading}
+          loading={filtersLoading || (Boolean(regionSeleccionadaNombre) && cargandoRegiones)}
         />
       </div>
 
