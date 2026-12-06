@@ -255,7 +255,7 @@ export default function PagoEditor({
                   <div className={styles.opcionTextos}>
                     <span className={styles.opcionNombre}>{cuenta.nombre}</span>
                     <span className={styles.opcionRecargo}>
-                      {tasa > 0 ? `Recargo ${tasa}%` : 'Sin recargo'}
+                      {tasa > 0 ? `Recargo ${formatPorcentaje(tasa)}` : 'Sin recargo'}
                     </span>
                   </div>
                 </div>
@@ -350,7 +350,7 @@ export default function PagoEditor({
                         {cuentasDisponibles.map((c) => (
                           <option key={c.id} value={c.id}>
                             {c.nombre}
-                            {c.porcentajeExtra ? ` (+${c.porcentajeExtra}%)` : ''}
+                            {c.porcentajeExtra ? ` (+${formatPorcentaje(c.porcentajeExtra)})` : ''}
                           </option>
                         ))}
                       </select>

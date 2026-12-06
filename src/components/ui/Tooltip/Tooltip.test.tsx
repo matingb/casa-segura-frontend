@@ -103,7 +103,7 @@ describe('Porcentajes de descuento', () => {
       { nivel: 'producto', porcentaje: 1 },
     ]);
     expect(ordenados.map(a => a.nivel)).toEqual(['producto', 'categoria', 'sucursal', 'region-cliente']);
-    expect(porcentajesDescuento(ordenados)).toBe('1% / 3% / 5% / 2%');
+    expect(porcentajesDescuento(ordenados)).toBe('1,00% / 3,00% / 5,00% / 2,00%');
   });
 
   it('reconoce el nombre de cada nivel de descuento', () => {
@@ -114,20 +114,20 @@ describe('Porcentajes de descuento', () => {
 });
 
 describe('TooltipDescuento', () => {
-  it('renderiza "0%" plano si no hay descuento', () => {
+  it('renderiza "0,00%" plano si no hay descuento', () => {
     render(<TooltipDescuento aportes={[]} descuentoTotal={0} />);
-    expect(screen.getByText('0%')).toBeInTheDocument();
+    expect(screen.getByText('0,00%')).toBeInTheDocument();
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
   });
 
-  it('renderiza cadena de descuentos con formato "10% / 15% / 6%"', () => {
+  it('renderiza cadena de descuentos con formato "10,00% / 15,00% / 6,00%"', () => {
     const aportes: AporteDescuentoLista[] = [
       { nivel: 'sucursal', porcentaje: 10 },
       { nivel: 'categoria', porcentaje: 15 },
       { nivel: 'producto', porcentaje: 6 },
     ];
     render(<TooltipDescuento aportes={aportes} descuentoTotal={28.2} />);
-    expect(screen.getByText('10% / 15% / 6%')).toBeInTheDocument();
+    expect(screen.getByText('10,00% / 15,00% / 6,00%')).toBeInTheDocument();
   });
 
   it('muestra el detalle y total efectivo en el tooltip al hacer hover', () => {
@@ -137,7 +137,7 @@ describe('TooltipDescuento', () => {
     ];
     render(<TooltipDescuento aportes={aportes} descuentoTotal={23.5} />);
 
-    const trigger = screen.getByText('10% / 15%');
+    const trigger = screen.getByText('10,00% / 15,00%');
     fireEvent.mouseEnter(trigger);
 
     expect(screen.getByRole('tooltip')).toBeInTheDocument();
@@ -145,7 +145,7 @@ describe('TooltipDescuento', () => {
     expect(screen.getByText('Sucursal:')).toBeInTheDocument();
     expect(screen.getByText('Categoría:')).toBeInTheDocument();
     expect(screen.getByText('Total efectivo:')).toBeInTheDocument();
-    expect(screen.getByText('23,5%')).toBeInTheDocument();
+    expect(screen.getByText('23,50%')).toBeInTheDocument();
   });
 
   it('no muestra fila de total efectivo si hay solo un descuento', () => {
@@ -154,7 +154,7 @@ describe('TooltipDescuento', () => {
     ];
     render(<TooltipDescuento aportes={aportes} descuentoTotal={10} />);
 
-    const trigger = screen.getByText('10%');
+    const trigger = screen.getByText('10,00%');
     fireEvent.mouseEnter(trigger);
 
     expect(screen.getByRole('tooltip')).toBeInTheDocument();

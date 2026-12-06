@@ -229,7 +229,7 @@ describe('CategoriasConfiguracion', () => {
     fireEvent.change(screen.getByRole('spinbutton', { name: etiquetaGeneral }), { target: { value: '12.5' } });
     vi.mocked(clasificacionClient.obtenerTipos).mockResolvedValue([{ ...mockTipos[0], descuentoGeneral: 12.5 }]);
     fireEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
-    await waitFor(() => expect(screen.getAllByText('12,5% de descuento')).toHaveLength(2));
+    await waitFor(() => expect(screen.getAllByText('12,50% de descuento')).toHaveLength(2));
     expect(clasificacionClient.setDescuentoGeneral).toHaveBeenCalledWith('tipos', 't1', 12.5);
 
     fireEvent.click(screen.getByRole('button', { name: editarGeneral }));
@@ -280,10 +280,10 @@ describe('CategoriasConfiguracion', () => {
     ]);
 
     renderComponent();
-    const encabezado = await screen.findByRole('button', { name: /Herramientas.*5% de descuento/ });
+    const encabezado = await screen.findByRole('button', { name: /Herramientas.*5,00% de descuento/ });
     fireEvent.click(encabezado);
     expect(screen.getByText('Casa Central')).toBeInTheDocument();
-    expect(screen.getByText('10% de descuento')).toBeInTheDocument();
+    expect(screen.getByText('10,00% de descuento')).toBeInTheDocument();
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Editar descuento de Casa Central' }));
@@ -296,7 +296,7 @@ describe('CategoriasConfiguracion', () => {
       { ...categoria, descuentosSucursal: [descuentoOriginal, descuentoNuevo] },
     ]);
     fireEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
-    expect(await screen.findByText('15% de descuento')).toBeInTheDocument();
+    expect(await screen.findByText('15,00% de descuento')).toBeInTheDocument();
     expect(clasificacionClient.setDescuentoSucursal).toHaveBeenCalledWith('tipos', 't1', 'suc2', 15);
     expect(clasificacionClient.eliminarDescuentoSucursal).toHaveBeenCalledWith('d1');
 
@@ -310,7 +310,7 @@ describe('CategoriasConfiguracion', () => {
     vi.mocked(clasificacionClient.obtenerTipos).mockResolvedValue([categoria]);
     fireEvent.click(screen.getByRole('button', { name: 'Quitar descuento de Sucursal Mendoza' }));
     await waitFor(() => {
-      expect(screen.queryByText('15% de descuento')).not.toBeInTheDocument();
+      expect(screen.queryByText('15,00% de descuento')).not.toBeInTheDocument();
     });
     expect(clasificacionClient.eliminarDescuentoSucursal).toHaveBeenCalledWith('d2');
   });

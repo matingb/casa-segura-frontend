@@ -140,6 +140,23 @@ describe('ListaPreciosCatalogo UI con región', () => {
     expect(screen.getByRole('cell', { name: 'Cámaras' })).toBeInTheDocument();
   });
 
+  it('muestra la columna de margen de ganancia calculado con el precio final y el costo', () => {
+    const lista = useListaPrecios();
+    const item = { ...lista.pageItems[0], costoReposicion: 750 };
+    const precio = { ...lista.precios.get('item-1'), precioFinalArs: 1000, costoReposicion: 750 };
+    vi.mocked(useListaPrecios).mockReturnValue({
+      ...lista,
+      items: [item],
+      pageItems: [item],
+      precios: new Map([['item-1', precio as any]]),
+    });
+
+    render(<ListaPreciosCatalogo />);
+
+    expect(screen.getByRole('columnheader', { name: 'Margen' })).toBeInTheDocument();
+    expect(screen.getByText('25,00%')).toBeInTheDocument();
+  });
+
   it('abre la configuración del producto o la del stock del PDV seleccionado', () => {
     const { rerender } = render(<ListaPreciosCatalogo />);
     const abrirAcciones = () => fireEvent.click(screen.getByRole('button', { name: 'Acciones de Cámara Domo' }));

@@ -10,7 +10,7 @@ describe('CeldaMargen', () => {
 
   it('permite calcular en USD cuando no hay conversión a pesos', () => {
     render(<CeldaMargen precioUsd="10.0000" costoUsd="6.0000" />);
-    expect(screen.getByText('40%')).toBeInTheDocument();
+    expect(screen.getByText('40,00%')).toBeInTheDocument();
   });
 
   it('omite el cálculo si los importes disponibles son de monedas distintas', () => {
@@ -29,6 +29,6 @@ describe('CeldaMargen', () => {
 
   it('conserva un margen negativo cuando el precio queda por debajo del costo', () => {
     render(<CeldaMargen precioArs={80} costoArs={100} />);
-    expect(screen.getByText('-25%')).toBeInTheDocument();
+    expect(screen.getByText('-25,00%')).toBeInTheDocument();
   });
 });

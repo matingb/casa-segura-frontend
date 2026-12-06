@@ -1,4 +1,5 @@
 import { ItemConMargenCalculado } from '../../../../../lib/types/ListaPreciosCliente';
+import { formatPorcentaje } from '../../../../../lib/utils/formatters';
 export type { ItemConMargenCalculado } from '../../../../../lib/types/ListaPreciosCliente';
 
 export interface ResultadoValidacionMargen {
@@ -65,7 +66,7 @@ export function evaluarAlcanzaMargen(params: {
     const margenEfectivo = Math.round((ganancia / costo) * 10000) / 100;
     return {
       noAlcanzaMargen: true,
-      motivo: `Margen efectivo (${margenEfectivo}%) inferior al mínimo exigido (${margen}%, piso: $${pisoCalculado.toFixed(2)})`,
+      motivo: `Margen efectivo (${formatPorcentaje(margenEfectivo)}) inferior al mínimo exigido (${formatPorcentaje(margen)}, piso: $${pisoCalculado.toFixed(2)})`,
     };
   }
 

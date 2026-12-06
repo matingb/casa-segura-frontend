@@ -12,7 +12,7 @@ import {
   descuentoEngineClient,
   EvaluacionOperacionResultado,
 } from '../../../../../lib/api/descuento-engine.client';
-import { formatARS } from '../../../../../lib/utils/formatters';
+import { formatARS, formatPorcentaje } from '../../../../../lib/utils/formatters';
 import ItemsEditor, { importeItem } from './ItemsEditor';
 import EntregaVentaEditor, { type ModoEntregaVenta } from './EntregaVentaEditor';
 import PagoEditor from './PagoEditor';
@@ -350,7 +350,7 @@ export default function VentaForm({ edicion }: { edicion?: EdicionOperacion }) {
                   {clientesSucursal.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.razonSocial ? `${c.razonSocial} (${c.nombre})` : c.nombre}
-                      {c.descuentoPorcentaje ? ` [${c.descuentoPorcentaje}% desc.]` : ''}
+                      {c.descuentoPorcentaje ? ` [${formatPorcentaje(c.descuentoPorcentaje)} desc.]` : ''}
                     </option>
                   ))}
                 </Select>
@@ -358,12 +358,12 @@ export default function VentaForm({ edicion }: { edicion?: EdicionOperacion }) {
                   <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', marginTop: '0.3rem' }}>
                     {evaluacionDescuentos.cliente.regionNombre && (
                       <span style={{ fontSize: '0.72rem', background: 'rgba(99, 102, 241, 0.08)', color: '#4338ca', padding: '0.12rem 0.45rem', borderRadius: '4px', border: '1px solid rgba(99, 102, 241, 0.2)' }}>
-                        📍 Región: {evaluacionDescuentos.cliente.regionNombre} (-{evaluacionDescuentos.cliente.regionDescuento}%)
+                        📍 Región: {evaluacionDescuentos.cliente.regionNombre} (-{formatPorcentaje(evaluacionDescuentos.cliente.regionDescuento ?? 0)})
                       </span>
                     )}
                     {evaluacionDescuentos.cliente.descuentoHabitual != null && evaluacionDescuentos.cliente.descuentoHabitual > 0 && (
                       <span style={{ fontSize: '0.72rem', background: 'rgba(16, 185, 129, 0.08)', color: '#047857', padding: '0.12rem 0.45rem', borderRadius: '4px', border: '1px solid rgba(16, 185, 129, 0.2)' }}>
-                        ⭐ Habitual: -{evaluacionDescuentos.cliente.descuentoHabitual}%
+                        ⭐ Habitual: -{formatPorcentaje(evaluacionDescuentos.cliente.descuentoHabitual)}
                       </span>
                     )}
                   </div>
@@ -440,7 +440,7 @@ export default function VentaForm({ edicion }: { edicion?: EdicionOperacion }) {
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
                   <span>Margen prom. efectivo:</span>
                   <strong style={{ color: evaluacionDescuentos.resumen.margenEfectivoPromedio >= 0 ? '#16a34a' : '#dc2626' }}>
-                    +{evaluacionDescuentos.resumen.margenEfectivoPromedio}%
+                    +{formatPorcentaje(evaluacionDescuentos.resumen.margenEfectivoPromedio)}
                   </strong>
                 </div>
               )}

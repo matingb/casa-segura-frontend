@@ -19,7 +19,7 @@ import { productoClient } from '../../../../lib/api/producto.client';
 import { useClasificacion } from '../../../../lib/hooks/useClasificacion';
 import { useProductoDetalle } from '../_hooks/useProductoDetalle';
 import { useToast } from '../../../../context/ToastContext';
-import { formatMedida, parseNum } from '../../../../lib/utils/formatters';
+import { formatMedida, formatPorcentaje, parseNum } from '../../../../lib/utils/formatters';
 import styles from './ProductoForm.module.css';
 import PrecioEditor from '../../../../components/PrecioEditor';
 import PrecioDetalle from '../../../../components/PrecioDetalle';
@@ -437,7 +437,7 @@ export default function ProductoForm({ title, producto: productoProp, productoId
                   compacto
                 />
                 <DetailField label="Descuento general">
-                  {producto.descuentoBase != null ? `${producto.descuentoBase}%` : '—'}
+                  {producto.descuentoBase != null ? formatPorcentaje(producto.descuentoBase) : '—'}
                 </DetailField>
               </div>
             </div>

@@ -1,7 +1,7 @@
 'use client';
 
 import { AnalisisMargen } from '../../../../../lib/utils/cascada-descuentos';
-import { formatARS } from '../../../../../lib/utils/formatters';
+import { formatARS, formatPorcentaje } from '../../../../../lib/utils/formatters';
 
 interface Props {
   analisis: AnalisisMargen;
@@ -36,7 +36,7 @@ export default function MargenStatusBadge({
       badgeBg = 'rgba(249, 115, 22, 0.12)';
       badgeBorder = '1px solid rgba(249, 115, 22, 0.3)';
       icon = '⚠️';
-      shortLabel = `Margen perforado (${analisis.margenEfectivo ?? 0}%)`;
+      shortLabel = `Margen perforado (${formatPorcentaje(analisis.margenEfectivo ?? 0)})`;
       break;
 
     case 'tope_aplicado':
@@ -52,7 +52,7 @@ export default function MargenStatusBadge({
       badgeBg = 'rgba(251, 191, 36, 0.12)';
       badgeBorder = '1px solid rgba(251, 191, 36, 0.3)';
       icon = '⚡';
-      shortLabel = `Margen ajustado (${analisis.margenEfectivo ?? 0}%)`;
+      shortLabel = `Margen ajustado (${formatPorcentaje(analisis.margenEfectivo ?? 0)})`;
       break;
 
     case 'optimo':
@@ -61,7 +61,7 @@ export default function MargenStatusBadge({
       badgeBg = 'rgba(34, 197, 94, 0.12)';
       badgeBorder = '1px solid rgba(34, 197, 94, 0.25)';
       icon = '✓';
-      shortLabel = `Margen +${analisis.margenEfectivo}% (${formatARS(analisis.gananciaUnitaria ?? 0)})`;
+      shortLabel = `Margen +${formatPorcentaje(analisis.margenEfectivo ?? 0)} (${formatARS(analisis.gananciaUnitaria ?? 0)})`;
       break;
   }
 
@@ -107,10 +107,10 @@ export default function MargenStatusBadge({
               border: '1px solid rgba(99, 102, 241, 0.25)',
               width: 'fit-content',
             }}
-            title={`Descuento total aplicado en cadena: ${analisis.descuentoEfectivoPorcentaje}%`}
+            title={`Descuento total aplicado en cadena: ${formatPorcentaje(analisis.descuentoEfectivoPorcentaje ?? 0)}`}
           >
             <span>🏷️</span>
-            <span>-{analisis.descuentoEfectivoPorcentaje}% desc.</span>
+            <span>-{formatPorcentaje(analisis.descuentoEfectivoPorcentaje ?? 0)} desc.</span>
           </div>
         )}
       </div>

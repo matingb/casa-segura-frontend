@@ -364,7 +364,7 @@ describe('Operaciones Forms - Valores por defecto', () => {
       // Tarjeta cuenta con recargo (cta-2: Tarjeta con 10%)
       const btnTarjeta = await screen.findByRole('button', { name: /tarjeta/i });
       expect(btnTarjeta).toHaveAttribute('aria-pressed', 'true');
-      expect(btnTarjeta.textContent).toContain('Recargo 10%');
+      expect(btnTarjeta.textContent).toContain('Recargo 10,00%');
       expect(btnTarjeta.textContent).toContain('+');
 
       // Tarjeta cuenta sin recargo (cta-1: Efectivo con 0%)

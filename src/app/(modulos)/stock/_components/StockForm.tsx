@@ -26,6 +26,7 @@ import { useMontoEdicion, usePrecioEdicion } from '../../../../lib/hooks/usePrec
 import { costoParaGuardar, precioParaGuardar, resolverPrecioVista } from '../../../../lib/utils/precio';
 import { useCotizacionSucursal } from '../../../../lib/hooks/useCotizacionSucursal';
 import { CatalogoApiError } from '../../../../lib/api/cotizacion.client';
+import { formatPorcentaje } from '../../../../lib/utils/formatters';
 import { PrecioResuelto } from '../../../../lib/types/Moneda';
 
 interface ProductoOption {
@@ -382,17 +383,17 @@ export default function StockForm({ title, stockItem: stockItemProp, stockItemId
                   compacto
                 />
                 <DetailField label="Margen mínimo">
-                  {stockItem.margenMinimo ? `${stockItem.margenMinimo}%` : '—'}
+                  {stockItem.margenMinimo ? formatPorcentaje(stockItem.margenMinimo) : '—'}
                 </DetailField>
                 <DetailField label="Descuento">
                   {stockItem.descuento != null
-                    ? `${stockItem.descuento}%`
+                    ? formatPorcentaje(stockItem.descuento)
                     : stockItem.descuentoBase != null
-                    ? `${stockItem.descuentoBase}% (del producto)`
+                    ? `${formatPorcentaje(stockItem.descuentoBase)} (del producto)`
                     : '—'}
                 </DetailField>
                 <DetailField label="IVA">
-                  {stockItem.iva ? `${stockItem.iva}%` : '—'}
+                  {stockItem.iva ? formatPorcentaje(stockItem.iva) : '—'}
                 </DetailField>
               </div>
             </div>
@@ -569,19 +570,19 @@ export default function StockForm({ title, stockItem: stockItemProp, stockItemId
             </div>
             {heredaDescuento && (
               <p className={styles.hintDescuento}>
-                Vacío: hereda el descuento general del producto ({stockItem!.descuentoBase}%).
+                Vacío: hereda el descuento general del producto ({formatPorcentaje(stockItem!.descuentoBase!)}).
               </p>
             )}
             {descuentoMaximo !== null && (
               <p className={styles.hintDescuento}>
-                Descuento máximo sin perforar el margen mínimo: <b>{descuentoMaximo}%</b>.
+                Descuento máximo sin perforar el margen mínimo: <b>{formatPorcentaje(descuentoMaximo)}</b>.
                 {descuentoExcedido && ' El valor cargado lo supera y se topeará al generar la lista de precios.'}
               </p>
             )}
             {margenInvalido && (
               <p className={styles.validationError} role="alert">
                 {precioMinimo !== null
-                  ? `El precio de venta debe ser de al menos ${simbolo}${precioMinimo.toFixed(margenEnUsd ? 4 : 2)} para respetar el margen minimo de ${margen ?? 0}%.`
+                  ? `El precio de venta debe ser de al menos ${simbolo}${precioMinimo.toFixed(margenEnUsd ? 4 : 2)} para respetar el margen minimo de ${formatPorcentaje(margen ?? 0)}.`
                   : 'Revisa los valores de costo, precio de venta y margen minimo.'}
               </p>
             )}

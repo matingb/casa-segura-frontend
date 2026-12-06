@@ -56,7 +56,7 @@ export function formatoDescuentosCadena(aportes: AporteDescuentoLista[] = [], de
   if (descuentoTotal != null && Number(descuentoTotal) > 0) {
     return formatPorcentaje(descuentoTotal);
   }
-  return '0%';
+  return formatPorcentaje(0);
 }
 
 export function detalleCorto(aportes: AporteDescuentoLista[] = []) {

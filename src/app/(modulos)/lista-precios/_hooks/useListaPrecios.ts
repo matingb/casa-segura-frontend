@@ -12,6 +12,7 @@ import { ContextoMonetario } from '../../../../lib/types/Moneda';
 import { useCotizacionSucursal } from '../../../../lib/hooks/useCotizacionSucursal';
 import { regionClient, Region } from '../../../../lib/api/region.client';
 import { formatPorcentaje } from '../../../../lib/utils/formatters';
+import { calcularMargenVenta } from '../../../../lib/utils/margen-venta';
 export type { SucursalOption };
 export interface RegionOption {
   value: string;
@@ -93,6 +94,14 @@ export function useListaPrecios() {
     if (key === 'descuento') return precio?.descuentoTotalPorcentaje ?? null;
     if (key === 'precioFinalArs') return precio?.precioFinalArs == null ? null : Number(precio.precioFinalArs);
     if (key === 'precioFinalUsd') return precio?.precioFinalUsd == null ? null : Number(precio.precioFinalUsd);
+    if (key === 'margen') {
+      const precioArs = precio?.precioFinalArs ?? item.precio?.ars ?? item.precioVentaArs;
+      const precioUsd = precio ? precio.precioFinalUsd : (item.precio?.usd ?? item.precioVentaUsd);
+      const costoArs = item.costo ? item.costo.ars : (precio?.costoReposicion ?? item.costoReposicion);
+      const costoUsd = item.costo?.usd;
+      const usarArs = precioArs != null && costoArs != null;
+      return calcularMargenVenta(usarArs ? precioArs : precioUsd, usarArs ? costoArs : costoUsd);
+    }
     const valor = item[key as keyof StockItem];
     return typeof valor === 'string' || typeof valor === 'number' ? valor : null;
   }, [getCategoriaNombre, getSubtipoNombre]);

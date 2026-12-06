@@ -24,6 +24,7 @@ import styles from './ListaPreciosCatalogo.module.css';
 import ContextoPrecios from '../../../../../components/ContextoPrecios';
 import CeldaProducto from '../../../../../components/ui/Table/CeldaProducto';
 import CeldaPrecio from '../../../../../components/ui/Table/CeldaPrecio';
+import CeldaMargen from '../../../../../components/ui/Table/CeldaMargen';
 import CeldaTexto from '../../../../../components/ui/Table/CeldaTexto';
 import ChipClasificacion from '../../../../../components/ui/Table/ChipClasificacion';
 import { useExportacionCotizacion } from '../../../../../lib/hooks/useExportacionCotizacion';
@@ -181,7 +182,7 @@ export default function ListaPreciosCatalogo() {
       align: 'right',
       render: (item) => {
         const precio = precios.get(item.id);
-        if (!precio || !(precio.descuentoTotalPorcentaje > 0)) return <span className={styles.sinDescuento}>0%</span>;
+        if (!precio || !(precio.descuentoTotalPorcentaje > 0)) return <span className={styles.sinDescuento}>{formatPorcentaje(0)}</span>;
         const ajustado = precio.noAlcanzaMargen && Number(precio.precioListaArs) > 0;
         const aportes = ordenarAportes(precio.descuentosAportes);
         const segunda = ajustado ? (
@@ -235,9 +236,26 @@ export default function ListaPreciosCatalogo() {
       sortable: true,
     },
     {
+      key: 'margen',
+      header: 'Margen',
+      align: 'right',
+      render: (item) => {
+        const precio = precios.get(item.id);
+        return (
+          <CeldaMargen
+            precioArs={precio?.precioFinalArs ?? item.precio?.ars ?? item.precioVentaArs}
+            precioUsd={precio ? precio.precioFinalUsd : (item.precio?.usd ?? item.precioVentaUsd)}
+            costoArs={item.costo ? item.costo.ars : (precio?.costoReposicion ?? item.costoReposicion)}
+            costoUsd={item.costo?.usd}
+          />
+        );
+      },
+      sortable: true,
+    },
+    {
       key: 'iva',
       header: 'IVA',
-      render: (item) => <span className={styles.ivaTag}>{item.iva}%</span>,
+      render: (item) => <span className={styles.ivaTag}>{formatPorcentaje(item.iva)}</span>,
       sortable: true,
       align: 'right',
       width: '1%',

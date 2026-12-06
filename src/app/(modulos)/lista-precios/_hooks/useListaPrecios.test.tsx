@@ -154,8 +154,8 @@ describe('useListaPrecios con selección por defecto y selector de región', () 
       expect(regionClient.obtenerPorSucursal).toHaveBeenCalledWith('suc-1', true);
       expect(result.current.regionOptions).toEqual([
         { value: '', label: 'Sin región' },
-        { value: 'reg-1', label: 'CABA (5%)' },
-        { value: 'reg-2', label: 'Zona Sur (3%)' },
+        { value: 'reg-1', label: 'CABA (5,00%)' },
+        { value: 'reg-2', label: 'Zona Sur (3,00%)' },
       ]);
     });
   });

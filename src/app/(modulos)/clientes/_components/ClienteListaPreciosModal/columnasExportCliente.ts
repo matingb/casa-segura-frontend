@@ -1,6 +1,6 @@
 import { ItemListaCliente } from '../../../../../lib/types/ListaPreciosCliente';
 import { ColumnaExportable } from '../../../../../components/ExportarColumnasModal/ExportarColumnasModal';
-import { formatARS, formatUSD } from '../../../../../lib/utils/formatters';
+import { formatARS, formatPorcentaje, formatUSD } from '../../../../../lib/utils/formatters';
 import { numeroExcel } from '../../../../../lib/utils/exportacion-precios';
 
 /**
@@ -56,7 +56,7 @@ export const COLUMNAS_EXPORT_CLIENTE: DefinicionColumna[] = [
   { key: 'precioClienteUsd', label: 'Precio cliente USD', grupo: 'Precios', anchoPdf: 30, numerica: true,
     excel: f => numeroExcel(f.precioClienteUsd), pdf: f => f.precioClienteUsd == null ? '' : formatUSD(f.precioClienteUsd) },
   { key: 'iva', label: 'IVA (%)', grupo: 'Precios', anchoPdf: 16, numerica: true,
-    excel: f => numeroExcel(f.iva), pdf: f => f.iva == null ? '' : `${f.iva}%` },
+    excel: f => numeroExcel(f.iva), pdf: f => f.iva == null ? '' : formatPorcentaje(f.iva) },
 ];
 
 export function columnasElegiblesCliente(hayCotizacion: boolean): ColumnaExportable[] {

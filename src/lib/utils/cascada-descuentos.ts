@@ -3,6 +3,8 @@
  * Espejo isomórfico de la lógica central del backend para cálculo instantáneo en cliente.
  */
 
+import { formatPorcentaje } from './formatters';
+
 export type NivelDescuento =
   | 'sucursal'
   | 'categoria'
@@ -188,28 +190,28 @@ export function evaluarMargenGanancia(params: {
     alertas.push({
       tipo: 'margen_perforado',
       severidad: 'critica',
-      mensaje: `Margen mínimo perforado: el precio de $${precioFinal.toFixed(2)} deja un margen del ${margenEfectivo}%, por debajo del ${margenConfigurado}% exigido (piso: $${precioMinimo.toFixed(2)}).`,
+      mensaje: `Margen mínimo perforado: el precio de $${precioFinal.toFixed(2)} deja un margen del ${formatPorcentaje(margenEfectivo)}, por debajo del ${formatPorcentaje(margenConfigurado)} exigido (piso: $${precioMinimo.toFixed(2)}).`,
     });
   } else if (topeAplicado) {
     estado = 'tope_aplicado';
     alertas.push({
       tipo: 'tope_aplicado',
       severidad: 'advertencia',
-      mensaje: `Tope de protección aplicado: la cascada de descuentos calculaba $${precioSinTope.toFixed(2)}, pero se ajustó al piso de $${precioMinimo.toFixed(2)} para proteger el margen mínimo del ${margenConfigurado}%.`,
+      mensaje: `Tope de protección aplicado: la cascada de descuentos calculaba $${precioSinTope.toFixed(2)}, pero se ajustó al piso de $${precioMinimo.toFixed(2)} para proteger el margen mínimo del ${formatPorcentaje(margenConfigurado)}.`,
     });
   } else if (margenEfectivo < margenConfigurado + 5) {
     estado = 'ajustado';
     alertas.push({
       tipo: 'margen_ajustado',
       severidad: 'advertencia',
-      mensaje: `Margen ajustado: rentabilidad del ${margenEfectivo}% (muy cercana al mínimo del ${margenConfigurado}%). Ganancia unitaria: $${gananciaUnitaria.toFixed(2)}.`,
+      mensaje: `Margen ajustado: rentabilidad del ${formatPorcentaje(margenEfectivo)} (muy cercana al mínimo del ${formatPorcentaje(margenConfigurado)}). Ganancia unitaria: $${gananciaUnitaria.toFixed(2)}.`,
     });
   } else {
     estado = 'optimo';
     alertas.push({
       tipo: 'margen_saludable',
       severidad: 'info',
-      mensaje: `Rentabilidad saludable: ganancia de $${gananciaUnitaria.toFixed(2)} por unidad (${margenEfectivo}% sobre costo).`,
+      mensaje: `Rentabilidad saludable: ganancia de $${gananciaUnitaria.toFixed(2)} por unidad (${formatPorcentaje(margenEfectivo)} sobre costo).`,
     });
   }
 

@@ -170,7 +170,7 @@ export default function TablaPreciosCliente({ lista, sucursales, onAsignarRegion
                             </Tooltip>
                           )}
                         </>
-                      ) : <span className={styles.ceroDescuento}>0%</span>}
+                      ) : <span className={styles.ceroDescuento}>{formatPorcentaje(0)}</span>}
                     </td>
                   )}
                   <td className={`${styles.num} ${conDescuento ? styles.precioDestacado : ''}`}>

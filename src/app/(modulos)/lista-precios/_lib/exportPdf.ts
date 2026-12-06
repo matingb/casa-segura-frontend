@@ -2,7 +2,7 @@ import { jsPDF } from 'jspdf';
 import { autoTable } from 'jspdf-autotable';
 import { StockItem } from '../../../../lib/types/Stock';
 import { ContextoMonetario } from '../../../../lib/types/Moneda';
-import { formatARS, formatUSD } from '../../../../lib/utils/formatters';
+import { formatARS, formatPorcentaje, formatUSD } from '../../../../lib/utils/formatters';
 import { fechaArchivoBuenosAires, metadatosPrecios, validarSnapshotPrecios } from '../../../../lib/utils/exportacion-precios';
 import { PreciosSucursal } from '../_hooks/useListaPrecios';
 import { COLUMNA_IMAGEN_PDF, PDF_EXPORT_COLUMNS } from './exportColumns';
@@ -39,7 +39,7 @@ export function crearPdfListaPrecios(items: StockItem[], selectedKeys: string[],
         if (valor == null) return '—';
         if (c.key.endsWith('Ars') || c.key === 'costoReposicion') return formatARS(String(valor));
         if (c.key.endsWith('Usd')) return formatUSD(String(valor));
-        return c.label.endsWith('(%)') ? `${valor}%` : String(valor);
+        return c.label.endsWith('(%)') ? formatPorcentaje(valor as number | string) : String(valor);
       });
     }),
     horizontalPageBreak: true,
