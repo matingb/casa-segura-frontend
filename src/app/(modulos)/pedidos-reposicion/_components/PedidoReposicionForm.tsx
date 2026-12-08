@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Plus, Trash2 } from 'lucide-react';
 import Card from '../../../../components/ui/Card/Card';
@@ -12,8 +12,13 @@ import Combobox from '../../../../components/ui/Combobox/Combobox';
 import { useSucursales } from '../../../../context/SucursalContext';
 import { stockClient } from '../../../../lib/api/stock.client';
 import { pedidoReposicionClient } from '../../../../lib/api/pedido-reposicion.client';
-import { StockItem } from '../../../../lib/types/Stock';
+import type { NivelUrgencia } from '../../../../lib/types/PedidoReposicion';
+import type { StockItem } from '../../../../lib/types/Stock';
 import { useToast } from '../../../../context/ToastContext';
+import {
+  ETIQUETA_URGENCIA,
+  leerContextoReposicionSesion,
+} from '../_lib/logicaReposicion';
 import styles from './PedidoReposicionForm.module.css';
 
 interface FilaPedidoItem {
@@ -26,8 +31,17 @@ export default function PedidoReposicionForm() {
   const { showError, showSuccess } = useToast();
   const { sucursales } = useSucursales();
 
+  const sucursalesPdv = useMemo(
+    () => sucursales.filter((s) => !s.esCentral && s.activo),
+    [sucursales]
+  );
+
   const [sucursalId, setSucursalId] = useState('');
-  const [items, setItems] = useState<FilaPedidoItem[]>([{ productoSucursalId: '', cantidad: '1' }]);
+  const [urgencia, setUrgencia] = useState<NivelUrgencia>('media');
+  const [notas, setNotas] = useState('');
+  const [items, setItems] = useState<FilaPedidoItem[]>([
+    { productoSucursalId: '', cantidad: '1' },
+  ]);
 
   const [productos, setProductos] = useState<StockItem[]>([]);
   const [loadingProductos, setLoadingProductos] = useState(false);
@@ -35,18 +49,44 @@ export default function PedidoReposicionForm() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (sucursalId || sucursalesPdv.length === 0) return;
+    const sesion = leerContextoReposicionSesion();
+    if (
+      sesion?.modo === 'pdv' &&
+      sesion.contextoSucursalId &&
+      sucursalesPdv.some((s) => s.id === sesion.contextoSucursalId)
+    ) {
+      setSucursalId(sesion.contextoSucursalId);
+      return;
+    }
+    if (sucursalesPdv.length === 1) {
+      setSucursalId(sucursalesPdv[0].id);
+    }
+  }, [sucursalesPdv, sucursalId]);
+
+  useEffect(() => {
     if (!sucursalId) {
       setProductos([]);
       setItems([{ productoSucursalId: '', cantidad: '1' }]);
       return;
     }
+    let cancelado = false;
     setLoadingProductos(true);
     setItems([{ productoSucursalId: '', cantidad: '1' }]);
     stockClient
-      .obtenerPaginado({ limit: 200, offset: 0, sucursalId, operativo: true })
-      .then((res) => setProductos(res.data))
-      .catch((err) => console.error(err))
-      .finally(() => setLoadingProductos(false));
+      .obtenerTodos({ sucursalId, operativo: true })
+      .then((res) => {
+        if (!cancelado) setProductos(res);
+      })
+      .catch((err) => {
+        if (!cancelado) console.error(err);
+      })
+      .finally(() => {
+        if (!cancelado) setLoadingProductos(false);
+      });
+    return () => {
+      cancelado = true;
+    };
   }, [sucursalId]);
 
   const agregarFila = () => {
@@ -66,7 +106,7 @@ export default function PedidoReposicionForm() {
     setError(null);
 
     if (!sucursalId) {
-      setError('Seleccioná una sucursal.');
+      setError('Seleccioná un punto de venta.');
       return;
     }
 
@@ -92,17 +132,26 @@ export default function PedidoReposicionForm() {
 
     setSubmitting(true);
     try {
-      await pedidoReposicionClient.crear({
-        sucursalId,
-        items: validos.map((it) => ({
-          productoSucursalId: it.productoSucursalId,
-          cantidad: Number(it.cantidad),
-        })),
-      });
-      showSuccess('Pedido de reposición creado correctamente.');
+      const contextoSesion = leerContextoReposicionSesion() ?? undefined;
+      const creado = await pedidoReposicionClient.crear(
+        {
+          sucursalId,
+          urgencia,
+          notas: notas.trim() || undefined,
+          items: validos.map((it) => ({
+            productoSucursalId: it.productoSucursalId,
+            cantidad: Number(it.cantidad),
+          })),
+        },
+        contextoSesion
+      );
+      showSuccess(`Pedido ${creado.numero} creado correctamente.`);
       router.push('/pedidos-reposicion');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'No se pudo crear el pedido de reposición. Intenta nuevamente.';
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'No se pudo crear el pedido de reposición. Intentá nuevamente.';
       showError(msg);
       console.error('Error al crear pedido de reposición:', err);
       setError(msg);
@@ -125,12 +174,45 @@ export default function PedidoReposicionForm() {
           {error && <div className={styles.errorBanner}>{error}</div>}
 
           <div className={styles.grid}>
-            <Select label="Sucursal" value={sucursalId} onChange={(e) => setSucursalId(e.target.value)} required>
-              <option value="">Seleccionar sucursal</option>
-              {sucursales.map((s) => (
-                <option key={s.id} value={s.id}>{s.nombre}</option>
+            <Select
+              label="Punto de Venta"
+              value={sucursalId}
+              onChange={(e) => setSucursalId(e.target.value)}
+              required
+            >
+              <option value="">Seleccionar punto de venta</option>
+              {sucursalesPdv.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.nombre}
+                </option>
               ))}
             </Select>
+
+            <Select
+              label="Nivel de urgencia"
+              value={urgencia}
+              onChange={(e) => setUrgencia(e.target.value as NivelUrgencia)}
+              required
+            >
+              {(['critica', 'alta', 'media', 'baja'] as NivelUrgencia[]).map((u) => (
+                <option key={u} value={u}>
+                  {ETIQUETA_URGENCIA[u]}
+                </option>
+              ))}
+            </Select>
+          </div>
+
+          <div className={styles.notasField}>
+            <label htmlFor="notas-pedido" className={styles.notasLabel}>
+              Notas (opcional)
+            </label>
+            <textarea
+              id="notas-pedido"
+              className={styles.notasTextarea}
+              value={notas}
+              onChange={(e) => setNotas(e.target.value)}
+              placeholder="Ej: Reposición urgente por quiebre de stock en mostrador..."
+            />
           </div>
 
           <div className={styles.itemsSection}>
@@ -158,7 +240,7 @@ export default function PedidoReposicionForm() {
                       onChange={(val) => actualizarFila(index, { productoSucursalId: val })}
                       placeholder={
                         !sucursalId
-                          ? 'Seleccioná una sucursal primero'
+                          ? 'Seleccioná un punto de venta primero'
                           : loadingProductos
                           ? 'Cargando productos...'
                           : 'Buscar producto...'
@@ -194,7 +276,11 @@ export default function PedidoReposicionForm() {
           </div>
 
           <div className={styles.actions}>
-            <Button type="button" variant="secondary" onClick={() => router.push('/pedidos-reposicion')}>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => router.push('/pedidos-reposicion')}
+            >
               Cancelar
             </Button>
             <Button type="submit" variant="primary" disabled={submitting}>

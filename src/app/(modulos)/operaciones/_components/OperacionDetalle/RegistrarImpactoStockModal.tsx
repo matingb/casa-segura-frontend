@@ -67,7 +67,7 @@ export default function RegistrarImpactoStockModal({
     return () => { vigente = false; };
   }, [esCompra]);
   const pedidosDeSucursal = pedidos.filter((pedido) => pedido.sucursalId === sucursalId
-    && (pedido.estado === 'pendiente' || pedido.estado === 'parcial')
+    && !['recibido', 'completado', 'cancelado'].includes(pedido.estado)
     && pedido.items?.some((item) => pendientes.some((linea) => linea.productoId === item.productoId)));
 
   const [submitting, setSubmitting] = useState(false);

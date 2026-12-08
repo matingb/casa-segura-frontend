@@ -66,7 +66,7 @@ export default function CompraForm({ pedidoId, itemIds, edicion }: CompraFormPro
         if (!vigente) return;
         if (!pedido) throw new Error('No se encontró el pedido de reposición.');
         setPedidoInfoError(null);
-        setPedidoDestino(pedido.estado === 'pendiente' || pedido.estado === 'parcial' ? {
+        setPedidoDestino(!['recibido', 'completado', 'cancelado'].includes(pedido.estado) ? {
           id: pedido.id,
           sucursalId: pedido.sucursalId,
           productos: new Set(pedido.items.map((item) => item.productoId)),

@@ -1,103 +1,211 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ShoppingCart } from 'lucide-react';
+import {
+  CheckCircle2,
+  ExternalLink,
+  Lock,
+  Pencil,
+  RotateCcw,
+  ShieldCheck,
+  Truck,
+} from 'lucide-react';
 import Card from '../../../../../components/ui/Card/Card';
 import Button from '../../../../../components/ui/Button/Button';
 import Badge from '../../../../../components/ui/Badge/Badge';
 import Table, { TableColumn } from '../../../../../components/ui/Table/Table';
+import { useToast } from '../../../../../context/ToastContext';
 import {
+  BucketEtapaPedido,
+  CantidadLineaInput,
+  ContextoActivoReposicion,
+  ContextoUsuarioReposicion,
+  ModoContextoReposicion,
+  NivelUrgencia,
+  PedidoReposicionActualizarInput,
   PedidoReposicionCompraVinculada,
+  PedidoReposicionCrearInput,
   PedidoReposicionDetalle as PedidoDetalleType,
   PedidoReposicionItem,
+  RemitoReposicion,
 } from '../../../../../lib/types/PedidoReposicion';
 import { pedidoReposicionClient } from '../../../../../lib/api/pedido-reposicion.client';
 import { formatFecha, formatMonto } from '../../../../../lib/utils/formatters';
-import { useSucursales } from '../../../../../context/SucursalContext';
 import { etiquetaStock } from '../../../operaciones/_lib/estados';
+import {
+  ETIQUETA_ESTADO_COMPRAS,
+  ETIQUETA_ESTADO_LOGISTICO,
+  ETIQUETA_URGENCIA,
+  leerContextoReposicionSesion,
+  obtenerBucketsActivosPedido,
+  resolverContextoActivoValido,
+} from '../../_lib/logicaReposicion';
+import CantidadLineasModal, {
+  type ModoCantidadLineas,
+} from '../CantidadLineasModal/CantidadLineasModal';
+import PedidoModal from '../PedidoModal/PedidoModal';
 import styles from './PedidoReposicionDetalle.module.css';
 
 interface PedidoReposicionDetalleProps {
   pedidoId: string;
+  modoInicial?: ModoContextoReposicion;
+  contextoSucursalInicial?: string;
 }
 
-function getEstadoVariant(estado: string): 'success' | 'warning' | 'danger' | 'neutral' {
-  const lower = estado.toLowerCase();
-  if (lower === 'pendiente' || lower === 'parcial') return 'warning';
-  if (lower === 'completado' || lower === 'recibido') return 'success';
-  if (lower === 'cancelado') return 'danger';
+function claseUrgencia(urgencia: NivelUrgencia): string {
+  switch (urgencia) {
+    case 'critica':
+      return styles.urgCritica;
+    case 'alta':
+      return styles.urgAlta;
+    case 'media':
+      return styles.urgMedia;
+    case 'baja':
+      return styles.urgBaja;
+  }
+}
+
+function claseBucket(bucket: BucketEtapaPedido): string {
+  switch (bucket) {
+    case 'sin_stock':
+      return styles.bucketSinStock;
+    case 'asignado_sin_enviar':
+      return styles.bucketSinEnviar;
+    case 'enviado':
+      return styles.bucketEnviado;
+    case 'recibido':
+      return styles.bucketRecibido;
+  }
+}
+
+function varianteRecepcionCompra(
+  estadoStock?: 'PENDIENTE' | 'PARCIAL' | 'COMPLETO'
+): 'warning' | 'success' | 'neutral' {
+  if (estadoStock === 'COMPLETO') return 'success';
+  if (estadoStock === 'PARCIAL' || estadoStock === 'PENDIENTE') return 'warning';
   return 'neutral';
 }
 
-export default function PedidoReposicionDetalle({ pedidoId }: PedidoReposicionDetalleProps) {
+export default function PedidoReposicionDetalle({
+  pedidoId,
+  modoInicial,
+  contextoSucursalInicial,
+}: PedidoReposicionDetalleProps) {
   const router = useRouter();
-  const { sucursales } = useSucursales();
+  const { showSuccess, showError } = useToast();
+
+  const [contextoUsuario, setContextoUsuario] = useState<ContextoUsuarioReposicion | null>(null);
+  const [contextoActivo, setContextoActivo] = useState<ContextoActivoReposicion>({
+    modo: modoInicial ?? 'pdv',
+    ...(contextoSucursalInicial ? { contextoSucursalId: contextoSucursalInicial } : {}),
+  });
   const [pedido, setPedido] = useState<PedidoDetalleType | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
-  const cargarPedido = useCallback(async () => {
+  const [editModalAbierto, setEditModalAbierto] = useState(false);
+  const [modalCantidad, setModalCantidad] = useState<ModoCantidadLineas | null>(null);
+  const [procesando, setProcesando] = useState(false);
+
+  const cargarTodo = useCallback(async () => {
     if (!pedidoId) return;
     setIsLoading(true);
     setError(null);
     try {
-      const data = await pedidoReposicionClient.obtenerPorId(pedidoId);
+      const ctxUsuario = await pedidoReposicionClient.obtenerContexto();
+      const preferido: ContextoActivoReposicion | null = modoInicial
+        ? {
+            modo: modoInicial,
+            ...(contextoSucursalInicial ? { contextoSucursalId: contextoSucursalInicial } : {}),
+          }
+        : leerContextoReposicionSesion();
+      const ctxActivo = resolverContextoActivoValido(ctxUsuario, preferido);
+      setContextoUsuario(ctxUsuario);
+      setContextoActivo(ctxActivo);
+
+      const data = await pedidoReposicionClient.obtenerPorId(pedidoId, ctxActivo);
       setPedido(data);
-      if (data) {
-        const pendientes = data.items
-          .filter((item) => (item.cantidadPendiente ?? item.cantidad) > 0)
-          .map((item) => item.productoSucursalId);
-        setSelectedIds(pendientes);
-      } else {
-        setSelectedIds([]);
-      }
     } catch (err) {
       setPedido(null);
-      setSelectedIds([]);
       setError(err instanceof Error ? err.message : 'No se pudo cargar el pedido de reposición.');
     } finally {
       setIsLoading(false);
     }
-  }, [pedidoId]);
+  }, [pedidoId, modoInicial, contextoSucursalInicial]);
 
   useEffect(() => {
-    void cargarPedido();
-  }, [cargarPedido]);
+    void cargarTodo();
+  }, [cargarTodo]);
 
-  const itemsPendientes = useMemo(
-    () => (pedido?.items ?? []).filter((item) => (item.cantidadPendiente ?? item.cantidad) > 0),
-    [pedido]
+  const esCentral = Boolean(
+    contextoUsuario?.tieneAccesoCentral && contextoActivo.modo === 'central'
   );
 
-  const todosPendientesSeleccionados =
-    itemsPendientes.length > 0 &&
-    itemsPendientes.every((item) => selectedIds.includes(item.productoSucursalId));
+  const puedeOperarComoPdvDelPedido = Boolean(
+    !esCentral &&
+      pedido &&
+      (!contextoActivo.contextoSucursalId ||
+        contextoActivo.contextoSucursalId === pedido.sucursalId)
+  );
 
-  const toggleItem = (productoSucursalId: string) => {
-    setSelectedIds((prev) =>
-      prev.includes(productoSucursalId)
-        ? prev.filter((id) => id !== productoSucursalId)
-        : [...prev, productoSucursalId]
-    );
-  };
-
-  const toggleTodos = () => {
-    if (todosPendientesSeleccionados) {
-      setSelectedIds([]);
-    } else {
-      setSelectedIds(itemsPendientes.map((item) => item.productoSucursalId));
+  const handleMarcarEnRevision = async () => {
+    if (!pedido) return;
+    setProcesando(true);
+    try {
+      const actualizado = await pedidoReposicionClient.marcarEnRevision(pedido.id);
+      setPedido(actualizado);
+      showSuccess(`Pedido ${actualizado.numero} marcado En Revisión.`);
+    } catch (err) {
+      showError(err instanceof Error ? err.message : 'No se pudo marcar En Revisión.');
+    } finally {
+      setProcesando(false);
     }
   };
 
-  const handleGenerarCompra = () => {
-    if (!pedido || selectedIds.length === 0) return;
-    const params = new URLSearchParams({
-      pedidoId: pedido.id,
-      items: selectedIds.join(','),
-    });
-    router.push(`/operaciones/nuevo/compra?${params.toString()}`);
+  const handleActualizarPedido = async (id: string, payload: PedidoReposicionActualizarInput) => {
+    setProcesando(true);
+    try {
+      const actualizado = await pedidoReposicionClient.actualizar(id, payload, contextoActivo);
+      setPedido(actualizado);
+      setEditModalAbierto(false);
+      showSuccess(`Pedido ${actualizado.numero} actualizado.`);
+    } catch (err) {
+      showError(err instanceof Error ? err.message : 'No se pudo actualizar el pedido.');
+      throw err;
+    } finally {
+      setProcesando(false);
+    }
+  };
+
+  const handleCrearNoop = async (_payload: PedidoReposicionCrearInput) => {
+    // No se usa en modo edición
+  };
+
+  const handleConfirmarCantidad = async (id: string, items: CantidadLineaInput[]) => {
+    if (!modalCantidad) return;
+    setProcesando(true);
+    try {
+      let actualizado: PedidoDetalleType;
+      if (modalCantidad === 'enviar') {
+        actualizado = await pedidoReposicionClient.enviarRemito(id, items);
+        const rem = actualizado.remitos[0]?.numeroRemito;
+        showSuccess(rem ? `Envío registrado con remito ${rem}.` : 'Envío registrado.');
+      } else if (modalCantidad === 'recibir') {
+        actualizado = await pedidoReposicionClient.confirmarRecepcion(id, items, contextoActivo);
+        showSuccess(`Recepción confirmada en ${actualizado.sucursalNombre}.`);
+      } else {
+        actualizado = await pedidoReposicionClient.liberarReservas(id, items);
+        showSuccess('Reserva liberada en Casa Central.');
+      }
+      setPedido(actualizado);
+      setModalCantidad(null);
+    } catch (err) {
+      showError(err instanceof Error ? err.message : 'No se pudo completar la acción.');
+      throw err;
+    } finally {
+      setProcesando(false);
+    }
   };
 
   if (isLoading) {
@@ -121,7 +229,7 @@ export default function PedidoReposicionDetalle({ pedidoId }: PedidoReposicionDe
         <div className={styles.errorBanner} role="alert">
           <span>{error ?? 'Pedido de reposición no encontrado.'}</span>
           {error && (
-            <Button variant="secondary" onClick={() => void cargarPedido()}>
+            <Button variant="secondary" onClick={() => void cargarTodo()}>
               Reintentar
             </Button>
           )}
@@ -130,29 +238,11 @@ export default function PedidoReposicionDetalle({ pedidoId }: PedidoReposicionDe
     );
   }
 
-  const puedeGenerarCompra =
-    pedido.estado.toLowerCase() !== 'cancelado' &&
-    itemsPendientes.length > 0 &&
-    selectedIds.length > 0;
+  const bucketsActivos = obtenerBucketsActivosPedido(pedido);
+  const unidadesSinEnviar = pedido.desgloseEstados.sinEnviar;
+  const unidadesEnviadas = pedido.desgloseEstados.enviado;
 
   const itemColumns: TableColumn<PedidoReposicionItem>[] = [
-    {
-      key: 'seleccion',
-      header: '',
-      render: (item) => {
-        const pendiente = item.cantidadPendiente ?? item.cantidad;
-        return (
-          <input
-            type="checkbox"
-            aria-label={`Seleccionar ${item.productoNombre}`}
-            checked={selectedIds.includes(item.productoSucursalId)}
-            disabled={pendiente <= 0}
-            onChange={() => toggleItem(item.productoSucursalId)}
-          />
-        );
-      },
-      width: '1%',
-    },
     {
       key: 'producto',
       header: 'Producto',
@@ -170,38 +260,139 @@ export default function PedidoReposicionDetalle({ pedidoId }: PedidoReposicionDe
     {
       key: 'cantidad',
       header: 'Solicitada',
-      render: (item) => item.cantidad,
+      render: (item) => <strong>{item.cantidad}</strong>,
       align: 'right',
       width: '1%',
     },
     {
-      key: 'cantidadComprada',
-      header: 'Recibida',
-      render: (item) => item.cantidadComprada ?? 0,
-      align: 'right',
-      width: '1%',
-    },
-    {
-      key: 'cantidadPendiente',
-      header: 'Pendiente',
+      key: 'sinStock',
+      header: 'Sin stock',
       render: (item) => (
-        <strong className={(item.cantidadPendiente ?? 0) > 0 ? styles.pendiente : styles.completo}>
-          {item.cantidadPendiente ?? 0}
-        </strong>
+        <span className={item.desgloseEstados.sinStock > 0 ? styles.pendiente : undefined}>
+          {item.desgloseEstados.sinStock}
+        </span>
       ),
       align: 'right',
       width: '1%',
     },
     {
-      key: 'stockActual',
-      header: 'Stock actual',
-      render: (item) => item.cantidadDisponible ?? '—',
+      key: 'sinEnviar',
+      header: 'Sin enviar',
+      render: (item) => item.desgloseEstados.sinEnviar,
+      align: 'right',
+      width: '1%',
+    },
+    {
+      key: 'enviado',
+      header: 'Enviado',
+      render: (item) => item.desgloseEstados.enviado,
+      align: 'right',
+      width: '1%',
+    },
+    {
+      key: 'recibido',
+      header: 'Recibido',
+      render: (item) => (
+        <strong
+          className={
+            item.desgloseEstados.recibido >= item.cantidad ? styles.completo : undefined
+          }
+        >
+          {item.desgloseEstados.recibido}
+        </strong>
+      ),
+      align: 'right',
+      width: '1%',
+    },
+    ...(esCentral
+      ? ([
+          {
+            key: 'estadoCompras',
+            header: 'Compras (interno)',
+            render: (item) => (
+              <div className={styles.comprasInternoCell}>
+                {item.estadoCompras && (
+                  <span className={styles.comprasEstadoTag}>
+                    {ETIQUETA_ESTADO_COMPRAS[item.estadoCompras]}
+                  </span>
+                )}
+                {(item.cantidadEnCompra ?? 0) > 0 && (
+                  <span className={styles.comprasEnCompraHint}>
+                    En compra (pend. ingreso Central): {item.cantidadEnCompra} u.
+                  </span>
+                )}
+              </div>
+            ),
+          },
+        ] as TableColumn<PedidoReposicionItem>[])
+      : []),
+  ];
+
+  const remitoColumns: TableColumn<RemitoReposicion>[] = [
+    {
+      key: 'numeroRemito',
+      header: 'Remito',
+      render: (r) => <strong>{r.numeroRemito}</strong>,
+    },
+    {
+      key: 'fecha',
+      header: 'Fecha',
+      render: (r) => formatFecha(r.fecha),
+    },
+    {
+      key: 'enviadoPor',
+      header: 'Enviado por',
+      render: (r) => r.enviadoPorNombre || 'Casa Central',
+    },
+    {
+      key: 'etapa',
+      header: 'Estado',
+      render: (r) => (
+        <Badge variant={r.etapa === 'RECIBIDO' ? 'success' : 'warning'}>
+          {r.etapa ? etiquetaStock('Traslado', undefined, r.etapa) : 'En tránsito'}
+        </Badge>
+      ),
+    },
+    {
+      key: 'lineas',
+      header: 'Detalle enviado / recibido',
+      render: (r) => (
+        <div className={styles.remitoLineas}>
+          {r.lineas.map((l) => (
+            <span key={l.id}>
+              {l.productoCodigo ? `[${l.productoCodigo}] ` : ''}
+              {l.productoNombre}: <strong>{l.cantidadEnviada}</strong> env. ·{' '}
+              <strong>{l.cantidadRecibida}</strong> recib.
+            </span>
+          ))}
+        </div>
+      ),
+    },
+    {
+      key: 'operacion',
+      header: '',
+      render: (r) =>
+        r.trasladoOperacionId ? (
+          <button
+            type="button"
+            className={styles.linkBtn}
+            onClick={() => router.push(`/operaciones/${r.trasladoOperacionId}`)}
+          >
+            Ver traslado
+            <ExternalLink size={13} aria-hidden="true" />
+          </button>
+        ) : null,
       align: 'right',
       width: '1%',
     },
   ];
 
   const compraColumns: TableColumn<PedidoReposicionCompraVinculada>[] = [
+    {
+      key: 'numero',
+      header: 'Compra',
+      render: (c) => <strong>{c.numero || `#${c.id.slice(0, 8)}`}</strong>,
+    },
     {
       key: 'fecha',
       header: 'Fecha',
@@ -218,13 +409,15 @@ export default function PedidoReposicionDetalle({ pedidoId }: PedidoReposicionDe
       render: (c) => c.numeroRemito || c.numeroFactura || '—',
     },
     {
-      key: 'estado',
-      header: 'Estado',
+      key: 'recepcionCentral',
+      header: 'Ingreso en Central',
       render: (c) =>
         c.cancelledAt ? (
           <Badge variant="danger">Cancelada</Badge>
         ) : (
-          <Badge variant="neutral">{c.estadoFinanciero || 'Registrada'}</Badge>
+          <Badge variant={varianteRecepcionCompra(c.estadoStock)}>
+            {c.estadoStock ? etiquetaStock('Compra', c.estadoStock) : 'Pendiente'}
+          </Badge>
         ),
     },
     {
@@ -248,34 +441,91 @@ export default function PedidoReposicionDetalle({ pedidoId }: PedidoReposicionDe
             ← Volver a pedidos de reposición
           </button>
           <div className={styles.titleRow}>
-            <h1 className={styles.title}>Pedido #{pedido.id.slice(0, 8)}</h1>
-            <Badge variant={getEstadoVariant(pedido.estado)}>{pedido.estado}</Badge>
+            <h1 className={styles.title}>Pedido {pedido.numero}</h1>
+            <span className={`${styles.urgenciaBadge} ${claseUrgencia(pedido.urgencia)}`}>
+              Urgencia {ETIQUETA_URGENCIA[pedido.urgencia]}
+            </span>
+            {pedido.enRevision && (
+              <span className={styles.revisionBadge}>
+                <Lock size={12} aria-hidden="true" />
+                En Revisión
+              </span>
+            )}
+          </div>
+          <div className={styles.bucketsRow}>
+            {bucketsActivos.map(({ bucket, cantidad }) => (
+              <span key={bucket} className={`${styles.bucketChip} ${claseBucket(bucket)}`}>
+                {ETIQUETA_ESTADO_LOGISTICO[bucket]}: {cantidad} u.
+              </span>
+            ))}
           </div>
         </div>
 
         <div className={styles.actions}>
-          {itemsPendientes.length > 0 && ['pendiente', 'parcial'].includes(pedido.estado)
-            && sucursales.some((sucursal) => sucursal.activo && sucursal.id !== pedido.sucursalId) && (
-            <Button type="button" variant="secondary"
-              onClick={() => router.push(`/operaciones/nuevo/traslado?pedidoId=${encodeURIComponent(pedido.id)}`)}>
-              Generar traslado
+          {puedeOperarComoPdvDelPedido && pedido.editablePorPdv && (
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setEditModalAbierto(true)}
+              disabled={procesando}
+            >
+              <Pencil size={15} aria-hidden="true" />
+              Editar pedido
             </Button>
           )}
-          <Button
-            type="button"
-            variant="primary"
-            disabled={!puedeGenerarCompra}
-            onClick={handleGenerarCompra}
-          >
-            <ShoppingCart size={16} aria-hidden="true" />
-            Generar compra ({selectedIds.length})
-          </Button>
+
+          {esCentral && !pedido.enRevision && (
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => void handleMarcarEnRevision()}
+              disabled={procesando}
+            >
+              <ShieldCheck size={15} aria-hidden="true" />
+              Marcar En Revisión
+            </Button>
+          )}
+
+          {esCentral && unidadesSinEnviar > 0 && (
+            <>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setModalCantidad('liberar')}
+                disabled={procesando}
+              >
+                <RotateCcw size={15} aria-hidden="true" />
+                Liberar reserva ({unidadesSinEnviar})
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                onClick={() => setModalCantidad('enviar')}
+                disabled={procesando}
+              >
+                <Truck size={15} aria-hidden="true" />
+                Enviar remito ({unidadesSinEnviar})
+              </Button>
+            </>
+          )}
+
+          {puedeOperarComoPdvDelPedido && unidadesEnviadas > 0 && (
+            <Button
+              type="button"
+              variant="primary"
+              onClick={() => setModalCantidad('recibir')}
+              disabled={procesando}
+            >
+              <CheckCircle2 size={15} aria-hidden="true" />
+              Confirmar recepción ({unidadesEnviadas})
+            </Button>
+          )}
         </div>
       </div>
 
       <div className={styles.summaryRow}>
         <div className={styles.summaryCard}>
-          <span className={styles.summaryLabel}>Sucursal</span>
+          <span className={styles.summaryLabel}>Punto de Venta</span>
           <span className={styles.summaryValue}>{pedido.sucursalNombre}</span>
         </div>
         <div className={styles.summaryCard}>
@@ -287,28 +537,25 @@ export default function PedidoReposicionDetalle({ pedidoId }: PedidoReposicionDe
           <span className={styles.summaryValue}>{pedido.usuarioNombre}</span>
         </div>
         <div className={styles.summaryCard}>
-          <span className={styles.summaryLabel}>Compras vinculadas</span>
-          <span className={styles.summaryValue}>{pedido.compras.filter((c) => !c.cancelledAt).length}</span>
+          <span className={styles.summaryLabel}>Progreso recibido</span>
+          <span className={styles.summaryValue}>
+            {pedido.resumenCantidades.recibido} / {pedido.resumenCantidades.solicitado} u.
+          </span>
         </div>
       </div>
 
-      <Card title="Productos del pedido">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', flexWrap: 'wrap', marginBottom: '0.75rem' }}>
-          <p className={styles.helperText} style={{ margin: 0 }}>
-            Seleccioná uno o más productos pendientes para generar una operación de compra.
-          </p>
-          {itemsPendientes.length > 0 && (
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.875rem', cursor: 'pointer' }}>
-              <input
-                type="checkbox"
-                aria-label="Seleccionar todos los productos pendientes"
-                checked={todosPendientesSeleccionados}
-                onChange={toggleTodos}
-              />
-              Seleccionar todos ({itemsPendientes.length})
-            </label>
-          )}
+      {pedido.notas && (
+        <div className={styles.notasBanner}>
+          <span className={styles.notasLabel}>Notas del pedido:</span>
+          <span>{pedido.notas}</span>
         </div>
+      )}
+
+      <Card title="Productos del pedido">
+        <p className={styles.helperText}>
+          Desglose de unidades solicitadas por etapa logística (un pedido puede tener unidades en
+          distintas etapas simultáneamente).
+        </p>
         <Table
           columns={itemColumns}
           data={pedido.items}
@@ -317,26 +564,51 @@ export default function PedidoReposicionDetalle({ pedidoId }: PedidoReposicionDe
         />
       </Card>
 
-      <Card title="Compras vinculadas">
+      <Card title="Remitos de envío">
         <Table
-          columns={compraColumns}
-          data={pedido.compras}
-          getRowKey={(c) => c.id}
-          onRowClick={(c) => router.push(`/operaciones/${c.id}`)}
-          emptyMessage="Todavía no se registraron recepciones para este pedido."
+          columns={remitoColumns}
+          data={pedido.remitos}
+          getRowKey={(r) => r.id}
+          emptyMessage="Todavía no se emitieron remitos de envío para este pedido."
         />
       </Card>
-      {Boolean(pedido.traslados?.length) && (
-        <Card title="Traslados vinculados">
-          <Table data={pedido.traslados ?? []} getRowKey={(traslado) => traslado.id}
-            columns={[
-              { key: 'numero', header: 'Número', render: (traslado) => traslado.numero },
-              { key: 'origen', header: 'Sucursal de origen', render: (traslado) => traslado.origen },
-              { key: 'etapa', header: 'Estado', render: (traslado) => traslado.cancelado ? 'Cancelado' : etiquetaStock('Traslado', undefined, traslado.etapa) },
-            ]}
-            onRowClick={(traslado) => router.push(`/operaciones/${traslado.id}`)} />
+
+      {esCentral && (
+        <Card title="Compras vinculadas (interno Sucursal Central)">
+          <p className={styles.helperText}>
+            Hacé clic en una compra para abrirla en Operaciones y registrar la recepción física del
+            proveedor en Casa Central (lo que convierte automáticamente las unidades en compra a
+            stock reservado listo para enviar).
+          </p>
+          <Table
+            columns={compraColumns}
+            data={pedido.compras}
+            getRowKey={(c) => c.id}
+            onRowClick={(c) => router.push(`/operaciones/${c.id}`)}
+            emptyMessage="Este pedido no tiene órdenes de compra vinculadas."
+          />
         </Card>
       )}
+
+      <PedidoModal
+        abierto={editModalAbierto}
+        pedidoEditar={pedido}
+        sucursalesPdv={contextoUsuario?.pdvsAsignados ?? []}
+        sucursalFijaId={pedido.sucursalId}
+        submitting={procesando}
+        onClose={() => setEditModalAbierto(false)}
+        onCrear={handleCrearNoop}
+        onActualizar={handleActualizarPedido}
+      />
+
+      <CantidadLineasModal
+        abierto={Boolean(modalCantidad)}
+        modo={modalCantidad ?? 'enviar'}
+        pedido={pedido}
+        submitting={procesando}
+        onClose={() => setModalCantidad(null)}
+        onConfirmar={handleConfirmarCantidad}
+      />
     </div>
   );
 }

@@ -209,9 +209,8 @@ export default function StockForm({ title, stockItem: stockItemProp, stockItemId
           margen_minimo: parseNum('margenMinimo'),
           descuento: parseNum('descuento'),
           stock_minimo: parseNum('stockMinimo'),
-          // Solo las cantidades que se corrigieron: no pisar lo que movieron otras operaciones.
+          // Solo las cantidades editables que se corrigieron; cantidad_reservada la administra Reposición.
           ...(parseNum('cantidadDisponible') !== Number(stockItem?.cantidadDisponible) ? { cantidad_disponible: parseNum('cantidadDisponible') } : {}),
-          ...(parseNum('cantidadReservada') !== Number(stockItem?.cantidadReservada) ? { cantidad_reservada: parseNum('cantidadReservada') } : {}),
           habilitado: formData.get('habilitado') === 'true',
         }
       : {
@@ -606,13 +605,13 @@ export default function StockForm({ title, stockItem: stockItemProp, stockItemId
               {isEditing && (
                 <Input
                   label="Cantidad reservada"
-                  aria-required="true"
                   name="cantidadReservada"
                   type="number"
                   step="1"
                   min="0"
                   defaultValue={stockItem?.cantidadReservada ?? 0}
-                  placeholder="Ej: 0"
+                  disabled
+                  title="Se administra automáticamente desde los pedidos de reposición"
                 />
               )}
               <Input

@@ -33,24 +33,24 @@ const FILTER_FIELDS: { key: string; label: string; type?: 'text' | 'select' }[] 
 const plural = (n: number, singular: string, varios: string) => `${n} ${n === 1 ? singular : varios}`;
 
 /**
- * Cómo se ve el disponible (solo presentación, el dato no se toca). Se evalúa
- * el stock libre (disponible − reservado), como la tabla anterior:
+ * Cómo se ve el disponible (solo presentación, el dato no se toca).
+ * `cantidadDisponible` ya refleja el stock libre real (descontadas las reservas
+ * pre-envío en `cantidadReservada`):
  * - disponible negativo → dato inconsistente;
- * - libre en 0 o menos → rojo;
- * - libre en el mínimo o debajo → naranja.
+ * - disponible en 0 → rojo;
+ * - disponible en el mínimo o debajo → naranja.
  */
-function nivelDisponible(disponible: number, reservado: number, minimo: number): 'inconsistente' | 'error' | 'advertencia' | null {
+function nivelDisponible(disponible: number, minimo: number): 'inconsistente' | 'error' | 'advertencia' | null {
   if (disponible < 0) return 'inconsistente';
-  const libre = disponible - reservado;
-  if (libre <= 0) return 'error';
-  if (libre <= minimo) return 'advertencia';
+  if (disponible <= 0) return 'error';
+  if (disponible <= minimo) return 'advertencia';
   return null;
 }
 
 const AVISO_STOCK = {
   inconsistente: 'Dato inconsistente',
-  error: 'Sin stock libre (disponible − reservado)',
-  advertencia: 'Stock libre en el mínimo o debajo',
+  error: 'Sin stock disponible libre',
+  advertencia: 'Stock disponible en el mínimo o debajo',
 };
 
 export default function StockCatalogo() {
@@ -133,7 +133,7 @@ export default function StockCatalogo() {
       header: 'Stock',
       align: 'right',
       render: (item) => {
-        const nivel = nivelDisponible(item.cantidadDisponible, item.cantidadReservada, item.stockMinimo);
+        const nivel = nivelDisponible(item.cantidadDisponible, item.stockMinimo);
         const detalle = `${plural(item.cantidadReservada, 'reservado', 'reservados')} · mín. ${item.stockMinimo}`;
         const principal = (
           <span

@@ -102,14 +102,15 @@ describe('Guardado del precio de sucursal', () => {
     await waitFor(() => expect(stockClient.actualizar).toHaveBeenCalledTimes(2));
     expect(vi.mocked(stockClient.actualizar).mock.calls[1][1].costo).toBeNull();
   });
-  it('permite corregir las cantidades al editar desde el detalle', async () => {
+  it('permite corregir la cantidad disponible al editar desde el detalle y mantiene reservada en solo lectura', async () => {
     render(<StockForm title="Detalle" stockItem={item} readOnly />);
     fireEvent.click(screen.getByRole('button', { name: 'Editar' }));
-    fireEvent.change(screen.getByLabelText('Cantidad reservada'), { target: { value: '5' } });
+    expect(screen.getByLabelText('Cantidad reservada')).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Cantidad disponible'), { target: { value: '45' } });
     fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
     await waitFor(() => expect(stockClient.actualizar).toHaveBeenCalled());
     const payload = vi.mocked(stockClient.actualizar).mock.calls[0][1];
-    expect(payload.cantidad_reservada).toBe(5);
-    expect(payload).not.toHaveProperty('cantidad_disponible');
+    expect(payload.cantidad_disponible).toBe(45);
+    expect(payload).not.toHaveProperty('cantidad_reservada');
   });
 });

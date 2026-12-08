@@ -58,7 +58,7 @@ export default function TrasladoForm({ edicion, pedidoId }: { edicion?: EdicionO
     let vigente = true;
     void pedidoReposicionClient.obtenerPorId(pedidoId).then((data) => {
       if (!vigente) return;
-      if (!data || !['pendiente', 'parcial'].includes(data.estado)) throw new Error('El pedido ya no está abierto.');
+      if (!data || ['recibido', 'completado', 'cancelado'].includes(data.estado)) throw new Error('El pedido ya no está abierto.');
       setPedido(data);
     }).catch((cause: unknown) => {
       if (vigente) setErrorDatos(cause instanceof Error ? cause.message : 'No se pudo cargar el pedido.');
