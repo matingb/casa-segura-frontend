@@ -3,11 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  ArrowUpDown,
   Building2,
-  ChevronsDownUp,
-  ChevronsUpDown,
-  ClipboardList,
   ExternalLink,
   Kanban,
   List,
@@ -87,7 +83,7 @@ export default function PedidosReposicionWorkspace() {
     ...ESTADOS_FILTRO_POR_DEFECTO,
   ]);
   const [orden, setOrden] = useState<OrdenReposicion>('fecha');
-  const [colapsados, setColapsados] = useState<Record<string, boolean>>({});
+  const [expandidos, setExpandidos] = useState<Record<string, boolean>>({});
 
   // Selección en Compras
   const [seleccionadosCompras, setSeleccionadosCompras] = useState<string[]>([]);
@@ -222,10 +218,20 @@ export default function PedidosReposicionWorkspace() {
     });
   }, [pedidos, esCentral, filtroSucursalId, filtroUrgencia, busqueda]);
 
+  // La lista agrupa por próxima acción (los recibidos quedan plegados), así que
+  // el filtro de estados solo aplica al Board.
   const pedidosVisibles = useMemo(() => {
-    const porEstado = filtrarPedidosPorEstados(pedidosFiltradosBase, estadosSeleccionados);
-    return ordenarPedidos(porEstado, orden);
-  }, [pedidosFiltradosBase, estadosSeleccionados, orden]);
+    const base =
+      vistaPedidos === 'board'
+        ? filtrarPedidosPorEstados(pedidosFiltradosBase, estadosSeleccionados)
+        : pedidosFiltradosBase;
+    return ordenarPedidos(base, orden);
+  }, [pedidosFiltradosBase, estadosSeleccionados, orden, vistaPedidos]);
+
+  const cantidadPedidosAbiertos = useMemo(
+    () => pedidos.filter((p) => p.estado !== 'recibido' && p.estado !== 'cancelado').length,
+    [pedidos]
+  );
 
   // Filtrado y orden de Compras agregadas
   const comprasVisibles = useMemo(() => {
@@ -283,25 +289,8 @@ export default function PedidosReposicionWorkspace() {
     [demandasSeleccionadas]
   );
 
-  const todosColapsados = useMemo(
-    () => pedidosVisibles.length > 0 && pedidosVisibles.every((p) => Boolean(colapsados[p.id])),
-    [pedidosVisibles, colapsados]
-  );
-
-  const toggleColapsarTodos = () => {
-    if (todosColapsados) {
-      setColapsados({});
-    } else {
-      const siguiente: Record<string, boolean> = {};
-      for (const p of pedidosVisibles) {
-        siguiente[p.id] = true;
-      }
-      setColapsados(siguiente);
-    }
-  };
-
-  const toggleColapsoPedido = (pedidoId: string) => {
-    setColapsados((prev) => ({ ...prev, [pedidoId]: !prev[pedidoId] }));
+  const toggleExpandidoPedido = (pedidoId: string) => {
+    setExpandidos((prev) => ({ ...prev, [pedidoId]: !prev[pedidoId] }));
   };
 
   const toggleProductoCompras = (productoId: string) => {
@@ -331,7 +320,7 @@ export default function PedidosReposicionWorkspace() {
     busqueda.trim() ||
       filtroSucursalId ||
       filtroUrgencia ||
-      (vistaCentral === 'pedidos' && !esFiltroEstadosPorDefecto)
+      (vistaCentral === 'pedidos' && vistaPedidos === 'board' && !esFiltroEstadosPorDefecto)
   );
 
   const limpiarFiltros = () => {
@@ -466,13 +455,24 @@ export default function PedidosReposicionWorkspace() {
     }
   };
 
-  const handleAbrirProductoEnCompras = (productoId: string) => {
+  const abrirProductosEnCompras = (productoIds: string[]) => {
     if (!esCentral) return;
     setBusqueda('');
     setFiltroSucursalId('');
     setFiltroUrgencia('');
     setVistaCentral('compras');
-    setSeleccionadosCompras([productoId]);
+    setSeleccionadosCompras(productoIds);
+  };
+
+  const handleAbrirProductoEnCompras = (productoId: string) => abrirProductosEnCompras([productoId]);
+
+  // "Cubrir" desde un pedido: abre Compras con sus productos pendientes ya seleccionados.
+  const handleCubrirPedido = (pedido: PedidoReposicion) => {
+    const enCompras = new Set(compras.map((c) => c.productoId));
+    const pendientes = (pedido.items ?? [])
+      .filter((linea) => (linea.pendienteCompras ?? 0) > 0 && enCompras.has(linea.productoId))
+      .map((linea) => linea.productoId);
+    abrirProductosEnCompras([...new Set(pendientes)]);
   };
 
   const handleConfirmarTrasladoLote = async (payload: LoteTrasladoRequest) => {
@@ -562,36 +562,25 @@ export default function PedidosReposicionWorkspace() {
     <div className={styles.workspace}>
       {/* Cabecera y selector de contexto operativo */}
       <div className={styles.topBar}>
-        <div className={styles.titleGroup}>
-          <div className={styles.titleRow}>
-            <h1 className={styles.pageTitle}>
-              {esCentral ? 'Pedidos de Reposición' : 'Mis Pedidos de Reposición'}
-            </h1>
-            {!esMultiContexto && (
-              <span
-                className={
-                  esCentral ? styles.contextBadgeCentral : styles.contextBadgePdv
-                }
-              >
-                {esCentral ? (
-                  <>
-                    <Building2 size={14} aria-hidden="true" />
-                    {contextoUsuario?.centralSucursal?.nombre ?? 'Sucursal Central'}
-                  </>
-                ) : (
-                  <>
-                    <Store size={14} aria-hidden="true" />
-                    {nombrePdvActivo}
-                  </>
-                )}
-              </span>
-            )}
-          </div>
-          <p className={styles.subtitle}>
-            {esCentral
-              ? 'Gestión centralizada de demanda agregada, compras, reservas de stock y envíos por remito.'
-              : `Solicitudes de reposición y confirmación de recepciones para ${nombrePdvActivo}.`}
-          </p>
+        <div className={styles.titleRow}>
+          <h1 className={styles.pageTitle}>
+            {esCentral ? 'Pedidos de Reposición' : 'Mis Pedidos de Reposición'}
+          </h1>
+          {!esMultiContexto && (
+            <span className={styles.contextBadge}>
+              {esCentral ? (
+                <>
+                  <Building2 size={13} aria-hidden="true" />
+                  {contextoUsuario?.centralSucursal?.nombre ?? 'Casa Central'}
+                </>
+              ) : (
+                <>
+                  <Store size={13} aria-hidden="true" />
+                  {nombrePdvActivo}
+                </>
+              )}
+            </span>
+          )}
         </div>
 
         <div className={styles.topActions}>
@@ -599,11 +588,11 @@ export default function PedidosReposicionWorkspace() {
             <label className={styles.contextSwitch}>
               <span className={styles.contextLabel}>
                 {esCentral ? (
-                  <Building2 size={14} aria-hidden="true" />
+                  <Building2 size={13} aria-hidden="true" />
                 ) : (
-                  <Store size={14} aria-hidden="true" />
+                  <Store size={13} aria-hidden="true" />
                 )}
-                Operando como:
+                Operando como
               </span>
               <select
                 aria-label="Contexto operativo"
@@ -628,12 +617,12 @@ export default function PedidosReposicionWorkspace() {
           <button
             type="button"
             onClick={() => void recargarDatos()}
-            className={styles.ghostBtn}
+            className={styles.iconBtn}
             disabled={cargandoDatos}
-            title="Actualizar listado"
+            title="Actualizar"
+            aria-label="Actualizar listado"
           >
             <RefreshCw size={15} aria-hidden="true" />
-            Actualizar
           </button>
 
           {sucursalesParaNuevoPedido.length > 0 && (
@@ -645,60 +634,54 @@ export default function PedidosReposicionWorkspace() {
         </div>
       </div>
 
-      {/* Sub-tabs exclusivas de Sucursal Central */}
+      {/* Solapas de Sucursal Central, con la cantidad de trabajo pendiente en cada una */}
       {esCentral && (
-        <div className={styles.subTabsBar}>
-          <div className={styles.subTabs} role="tablist" aria-label="Vistas de Sucursal Central">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={vistaActiva === 'pedidos'}
-              onClick={() => setVistaCentral('pedidos')}
-              className={`${styles.subTab} ${vistaActiva === 'pedidos' ? styles.subTabActive : ''}`}
-            >
-              <ClipboardList size={16} aria-hidden="true" />
-              <span>Pedidos</span>
-            </button>
-
-            <button
-              type="button"
-              role="tab"
-              aria-selected={vistaActiva === 'compras'}
-              onClick={() => setVistaCentral('compras')}
-              className={`${styles.subTab} ${vistaActiva === 'compras' ? styles.subTabActive : ''}`}
-            >
-              <ShoppingCart size={16} aria-hidden="true" />
-              <span>Compras</span>
-            </button>
-          </div>
+        <div className={styles.tabs} role="tablist" aria-label="Vistas de Sucursal Central">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={vistaActiva === 'pedidos'}
+            onClick={() => setVistaCentral('pedidos')}
+            className={`${styles.tab} ${vistaActiva === 'pedidos' ? styles.tabActive : ''}`}
+          >
+            Pedidos
+            <span className={styles.tabCount}>{cantidadPedidosAbiertos}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={vistaActiva === 'compras'}
+            onClick={() => setVistaCentral('compras')}
+            className={`${styles.tab} ${vistaActiva === 'compras' ? styles.tabActive : ''}`}
+          >
+            Compras
+            <span className={styles.tabCount}>{compras.length}</span>
+          </button>
         </div>
       )}
 
-      {/* Banner informativo tras generar una Operación de Compra desde Compras */}
+      {/* Aviso tras generar una Operación de Compra desde Compras */}
       {esCentral && ultimaCompraCreada && (
         <div className={styles.compraBanner} role="status">
           <span>
-            Orden de compra <strong>{ultimaCompraCreada.compraNumero}</strong> registrada (
-            {ultimaCompraCreada.unidadesCompradas} u. compradas ·{' '}
-            {ultimaCompraCreada.unidadesAsignadas} u. asignadas a pedidos). Al recibir la mercadería
-            del proveedor en Casa Central, el stock quedará automáticamente reservado y listo para
-            enviar.
+            Compra <strong>{ultimaCompraCreada.compraNumero}</strong> registrada:{' '}
+            {ultimaCompraCreada.unidadesCompradas} u. compradas, {ultimaCompraCreada.unidadesAsignadas}{' '}
+            asignadas a pedidos. Al recibirla en Casa Central queda reservada y lista para enviar.
           </span>
           <div className={styles.compraBannerActions}>
             {ultimaCompraCreada.compraOperacionId && (
-              <Button
-                variant="secondary"
-                onClick={() =>
-                  router.push(`/operaciones/${ultimaCompraCreada.compraOperacionId}`)
-                }
+              <button
+                type="button"
+                className={styles.linkBtn}
+                onClick={() => router.push(`/operaciones/${ultimaCompraCreada.compraOperacionId}`)}
               >
-                <ExternalLink size={14} aria-hidden="true" />
-                Ver compra en Operaciones
-              </Button>
+                <ExternalLink size={13} aria-hidden="true" />
+                Ver compra
+              </button>
             )}
             <button
               type="button"
-              className={styles.clearFiltersBtn}
+              className={styles.linkBtn}
               onClick={() => setUltimaCompraCreada(null)}
             >
               Cerrar
@@ -707,7 +690,7 @@ export default function PedidosReposicionWorkspace() {
         </div>
       )}
 
-      {/* Barra de filtros, orden y controles */}
+      {/* Filtros, orden y vista en una sola línea */}
       <div className={styles.toolbar}>
         <div className={styles.filtersGroup}>
           <div className={styles.searchBox}>
@@ -717,23 +700,21 @@ export default function PedidosReposicionWorkspace() {
               value={busqueda}
               onChange={(e) => setBusqueda(e.target.value)}
               placeholder={
-                vistaActiva === 'compras'
-                  ? 'Buscar producto, código o pedido #PR...'
-                  : 'Buscar por pedido #PR, producto o código...'
+                vistaActiva === 'compras' ? 'Buscar producto o pedido' : 'Buscar pedido o producto'
               }
               aria-label="Buscar en reposición"
               className={styles.searchInput}
             />
           </div>
 
-          {vistaActiva === 'pedidos' && (
+          {vistaActiva === 'pedidos' && vistaPedidos === 'board' && (
             <FiltroEstadosDropdown
               seleccionados={estadosSeleccionados}
               onChange={setEstadosSeleccionados}
             />
           )}
 
-          {esCentral && (contextoUsuario?.sucursalesDisponibles.length ?? 0) > 0 && (
+          {esCentral && (contextoUsuario?.sucursalesDisponibles.length ?? 0) > 1 && (
             <select
               aria-label="Filtrar por sucursal"
               value={filtroSucursalId}
@@ -755,124 +736,88 @@ export default function PedidosReposicionWorkspace() {
             onChange={(e) => setFiltroUrgencia(e.target.value as NivelUrgencia | '')}
             className={styles.filterSelect}
           >
-            <option value="">Todas las urgencias</option>
+            <option value="">Cualquier urgencia</option>
             {(['critica', 'alta', 'media', 'baja'] as NivelUrgencia[]).map((u) => (
               <option key={u} value={u}>
-                Urgencia: {ETIQUETA_URGENCIA[u]}
+                {ETIQUETA_URGENCIA[u]}
               </option>
             ))}
           </select>
 
           {hayFiltrosActivos && (
-            <button
-              type="button"
-              onClick={limpiarFiltros}
-              className={styles.clearFiltersBtn}
-            >
+            <button type="button" onClick={limpiarFiltros} className={styles.linkBtn}>
               Limpiar filtros
             </button>
           )}
         </div>
 
         <div className={styles.controlsGroup}>
-          <div className={styles.segmented} role="group" aria-label="Criterio de ordenamiento">
-            <button
-              type="button"
-              onClick={() => setOrden('fecha')}
-              className={`${styles.segmentBtn} ${orden === 'fecha' ? styles.segmentBtnActive : ''}`}
-              title="Ordenar del pedido más antiguo al más reciente"
-            >
-              <ArrowUpDown size={13} aria-hidden="true" />
-              Más antiguo arriba
-            </button>
-            <button
-              type="button"
-              onClick={() => setOrden('prioridad')}
-              className={`${styles.segmentBtn} ${
-                orden === 'prioridad' ? styles.segmentBtnActive : ''
-              }`}
-              title="Ordenar por mayor urgencia y luego antigüedad"
-            >
-              Mayor urgencia arriba
-            </button>
-          </div>
+          <select
+            aria-label="Orden"
+            value={orden}
+            onChange={(e) => setOrden(e.target.value as OrdenReposicion)}
+            className={styles.filterSelect}
+          >
+            <option value="fecha">Más antiguos primero</option>
+            <option value="prioridad">Más urgentes primero</option>
+          </select>
 
           {vistaActiva === 'pedidos' && (
-            <>
-              <div className={styles.segmented} role="group" aria-label="Modo de visualización">
-                <button
-                  type="button"
-                  onClick={() => setVistaPedidos('lista')}
-                  className={`${styles.segmentBtn} ${
-                    vistaPedidos === 'lista' ? styles.segmentBtnActive : ''
-                  }`}
-                >
-                  <List size={14} aria-hidden="true" />
-                  Lista
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setVistaPedidos('board')}
-                  className={`${styles.segmentBtn} ${
-                    vistaPedidos === 'board' ? styles.segmentBtnActive : ''
-                  }`}
-                >
-                  <Kanban size={14} aria-hidden="true" />
-                  Board
-                </button>
-              </div>
-
-              {vistaPedidos === 'lista' && pedidosVisibles.length > 0 && (
-                <button
-                  type="button"
-                  onClick={toggleColapsarTodos}
-                  className={styles.ghostBtn}
-                >
-                  {todosColapsados ? (
-                    <>
-                      <ChevronsUpDown size={14} aria-hidden="true" />
-                      Desplegar todos
-                    </>
-                  ) : (
-                    <>
-                      <ChevronsDownUp size={14} aria-hidden="true" />
-                      Colapsar todos
-                    </>
-                  )}
-                </button>
-              )}
-            </>
+            <div className={styles.segmented} role="group" aria-label="Modo de visualización">
+              <button
+                type="button"
+                onClick={() => setVistaPedidos('lista')}
+                className={`${styles.segmentBtn} ${vistaPedidos === 'lista' ? styles.segmentBtnActive : ''}`}
+                aria-pressed={vistaPedidos === 'lista'}
+                aria-label="Ver como lista"
+                title="Lista"
+              >
+                <List size={15} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setVistaPedidos('board')}
+                className={`${styles.segmentBtn} ${vistaPedidos === 'board' ? styles.segmentBtnActive : ''}`}
+                aria-pressed={vistaPedidos === 'board'}
+                aria-label="Ver como tablero"
+                title="Tablero"
+              >
+                <Kanban size={15} aria-hidden="true" />
+              </button>
+            </div>
           )}
         </div>
       </div>
 
-      {/* Barra de acciones por lote en pestaña Compras */}
-      {esCentral && vistaActiva === 'compras' && comprasVisibles.length > 0 && (
+      {/* Acciones por lote: aparecen solo cuando hay productos seleccionados en Compras */}
+      {esCentral && vistaActiva === 'compras' && demandasSeleccionadas.length > 0 && (
         <div className={styles.batchBar}>
-          <div className={styles.batchInfo}>
-            <span className={styles.batchCount}>
-              {demandasSeleccionadas.length} producto(s) seleccionado(s)
-            </span>
-            {demandasSeleccionadas.length > 0 && (
-              <span>
-                · {demandasSeleccionadasConStock.length} con stock disponible en Casa Central
-              </span>
-            )}
-          </div>
+          <span className={styles.batchInfo}>
+            <strong>{demandasSeleccionadas.length}</strong>{' '}
+            {demandasSeleccionadas.length === 1 ? 'producto seleccionado' : 'productos seleccionados'}
+            <button
+              type="button"
+              className={styles.linkBtn}
+              onClick={() => setSeleccionadosCompras([])}
+            >
+              Deseleccionar
+            </button>
+          </span>
           <div className={styles.batchActions}>
             <Button
               variant="secondary"
               disabled={demandasSeleccionadasConStock.length === 0}
               onClick={() => setModalLoteModo('traslado')}
+              title={
+                demandasSeleccionadasConStock.length === 0
+                  ? 'Ninguno de los seleccionados tiene stock en Central'
+                  : 'Reservar stock de Central para estos pedidos'
+              }
             >
               <Truck size={15} aria-hidden="true" />
               Trasladar ({demandasSeleccionadasConStock.length})
             </Button>
-            <Button
-              variant="primary"
-              disabled={demandasSeleccionadas.length === 0}
-              onClick={() => setModalLoteModo('compra')}
-            >
+            <Button variant="primary" onClick={() => setModalLoteModo('compra')}>
               <ShoppingCart size={15} aria-hidden="true" />
               Comprar ({demandasSeleccionadas.length})
             </Button>
@@ -922,12 +867,13 @@ export default function PedidosReposicionWorkspace() {
           pedidos={pedidosVisibles}
           esCentral={esCentral}
           puedeRecibirEnPdv={puedeRecibirEnPdv}
-          colapsados={colapsados}
-          onToggleColapso={toggleColapsoPedido}
+          expandidos={expandidos}
+          onToggleExpandido={toggleExpandidoPedido}
           onVerDetalle={handleVerDetallePedido}
           onNuevoPedido={abrirNuevoPedido}
           onEditarPedido={!esCentral ? abrirEditarPedido : undefined}
           onMarcarEnRevision={esCentral ? handleMarcarEnRevision : undefined}
+          onCubrirPedido={esCentral ? handleCubrirPedido : undefined}
           onAbrirProductoEnCompras={esCentral ? handleAbrirProductoEnCompras : undefined}
           onLiberarReserva={
             esCentral ? (pedido) => void abrirModalCantidad('liberar', pedido) : undefined

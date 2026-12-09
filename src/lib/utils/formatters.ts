@@ -11,6 +11,34 @@ export function formatFecha(isoString: string): string {
   }).format(date);
 }
 
+const DIA_AR = new Intl.DateTimeFormat('en-CA', {
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  timeZone: 'America/Buenos_Aires',
+});
+
+/** Días calendario (hora de Argentina) entre dos fechas. */
+function diasCalendarioEntre(desde: Date, hasta: Date): number {
+  const aUtc = (d: Date) => {
+    const [y, m, dia] = DIA_AR.format(d).split('-').map(Number);
+    return Date.UTC(y, m - 1, dia);
+  };
+  return Math.round((aUtc(hasta) - aUtc(desde)) / 86_400_000);
+}
+
+/** Antigüedad legible: "hoy", "ayer", "hace 12 días", "hace 3 meses". */
+export function formatHace(isoString: string, ahora: Date = new Date()): string {
+  if (!isoString) return '—';
+  const fecha = new Date(isoString);
+  if (Number.isNaN(fecha.getTime())) return '—';
+  const dias = diasCalendarioEntre(fecha, ahora);
+  if (dias <= 0) return 'hoy';
+  if (dias === 1) return 'ayer';
+  if (dias < 60) return `hace ${dias} días`;
+  return `hace ${Math.floor(dias / 30)} meses`;
+}
+
 export function formatMonto(monto: number): string {
   return new Intl.NumberFormat('es-AR', {
     style: 'currency',

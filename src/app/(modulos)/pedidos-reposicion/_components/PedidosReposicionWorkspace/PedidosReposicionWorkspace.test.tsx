@@ -145,11 +145,17 @@ describe('PedidosReposicionWorkspace', () => {
     render(<PedidosReposicionWorkspace />);
 
     expect(await screen.findByText('Mis Pedidos de Reposición')).toBeInTheDocument();
-    expect(await screen.findByRole('button', { name: /Editar/i })).toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: /Compras/i })).not.toBeInTheDocument();
     expect(screen.queryByText(/Compras \(interno\)/i)).not.toBeInTheDocument();
 
-    expect(screen.getByRole('button', { name: /Confirmar recepción/i })).toBeInTheDocument();
+    // Tiene unidades en camino: queda en "Para recibir" y la acción principal es recibirlas.
+    expect(await screen.findByRole('button', { name: /Para recibir/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Recibir 2 u.' })).toBeInTheDocument();
+
+    // Editar sigue disponible, pero como acción secundaria del menú ⋮.
+    fireEvent.click(screen.getByRole('button', { name: 'Acciones de PR-0010' }));
+    expect(screen.getByRole('menuitem', { name: 'Editar' })).toBeInTheDocument();
+
     expect(pedidoReposicionClient.obtenerComprasAgregadas).not.toHaveBeenCalled();
   });
 
@@ -213,7 +219,7 @@ describe('PedidosReposicionWorkspace', () => {
     );
   });
 
-  it('oculta por defecto los pedidos recibidos y permite verlos al cambiar el filtro de estados', async () => {
+  it('agrupa los pedidos recibidos en una sección plegada que se puede desplegar', async () => {
     const pedidoPendiente = buildPedidoPdv();
     const pedidoRecibido: PedidoReposicion = {
       ...buildPedidoPdv(),
@@ -249,15 +255,18 @@ describe('PedidosReposicionWorkspace', () => {
 
     expect(await screen.findByText('PR-0010')).toBeInTheDocument();
     expect(screen.queryByText('PR-0011')).not.toBeInTheDocument();
+    // En la lista no hay filtro de estados: las secciones ya ordenan por etapa.
+    expect(screen.queryByRole('button', { name: /Estados/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Limpiar filtros/i })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /Estados/i }));
-    fireEvent.click(screen.getByRole('button', { name: /^Todos$/i }));
+    const seccionRecibidos = screen.getByRole('button', { name: /Recibidos/i });
+    expect(seccionRecibidos).toHaveAttribute('aria-expanded', 'false');
 
-    expect(await screen.findByText('PR-0011')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Limpiar filtros/i })).toBeInTheDocument();
+    fireEvent.click(seccionRecibidos);
+    expect(seccionRecibidos).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('PR-0011')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /Limpiar filtros/i }));
+    fireEvent.click(seccionRecibidos);
     expect(screen.queryByText('PR-0011')).not.toBeInTheDocument();
     expect(screen.getByText('PR-0010')).toBeInTheDocument();
   });

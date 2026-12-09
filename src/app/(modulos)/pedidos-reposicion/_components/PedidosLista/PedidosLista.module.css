@@ -1,7 +1,7 @@
-.list {
+.lista {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: 1.25rem;
 }
 
 .emptyState {
@@ -12,299 +12,294 @@
   background: var(--color-bg-elevated);
 }
 
+.emptyIcon {
+  color: var(--color-text-muted);
+}
+
 .emptyTitle {
-  font-size: 0.95rem;
-  font-weight: 600;
+  font-size: 0.9rem;
   color: var(--color-text);
   margin: 0.5rem 0 0.75rem;
 }
 
-.orderCard {
+/* Secciones por próxima acción */
+
+.seccion {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.seccionHeader {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  align-self: flex-start;
+  padding: 0.125rem 0.25rem;
+  border: none;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: 0.8125rem;
+  cursor: pointer;
+  border-radius: 0.375rem;
+}
+
+.seccionHeader:hover {
+  color: var(--color-text);
+}
+
+.seccionTitulo {
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.seccionConteo {
+  font-variant-numeric: tabular-nums;
+}
+
+.filas {
+  list-style: none;
+  margin: 0;
+  padding: 0;
   border: 1px solid var(--color-border);
   border-radius: 0.75rem;
   background: var(--color-bg-elevated);
   overflow: hidden;
 }
 
-.cardHeader {
-  padding: 0.75rem 1rem;
-  background: #f8fafc;
-  border-bottom: 1px solid var(--color-border);
-  display: flex;
-  flex-wrap: wrap;
+.item + .item {
+  border-top: 1px solid var(--color-border);
+}
+
+/* Fila de pedido: misma grilla en todas las filas para leer en columnas */
+
+.fila {
+  display: grid;
+  grid-template-columns: 1.5rem 4.75rem minmax(0, 1.3fr) minmax(0, 1fr) 9rem 11.5rem;
   align-items: center;
-  justify-content: space-between;
   gap: 0.75rem;
+  padding: 0.625rem 0.75rem 0.625rem 0.5rem;
+  font-size: 0.8125rem;
 }
 
-.headerLeft {
-  display: flex;
-  align-items: center;
-  gap: 0.55rem;
-  min-width: 0;
-  flex-wrap: wrap;
+.fila:hover {
+  background: #fafafa;
 }
 
-.collapseBtn {
-  width: 1.65rem;
-  height: 1.65rem;
-  border-radius: 0.4rem;
-  border: none;
-  background: transparent;
-  color: var(--color-text-muted);
+.chevron {
+  width: 1.5rem;
+  height: 1.5rem;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  cursor: pointer;
-}
-
-.collapseBtn:hover {
-  background: var(--color-border);
-  color: var(--color-text);
-}
-
-.metaRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.45rem;
-  font-size: 0.82rem;
-}
-
-.orderNum {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 0.9rem;
-  font-weight: 700;
-  color: var(--color-text);
-  background: none;
   border: none;
-  padding: 0;
+  border-radius: 0.375rem;
+  background: transparent;
+  color: var(--color-text-muted);
   cursor: pointer;
 }
 
-.orderNum:hover {
+.chevron:hover {
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+
+.numero {
+  justify-self: start;
+  padding: 0;
+  border: none;
+  background: none;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--color-text);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.numero:hover {
   color: var(--color-primary);
   text-decoration: underline;
 }
 
-.sep {
-  color: var(--color-border-strong);
+.producto {
+  display: flex;
+  align-items: baseline;
+  gap: 0.375rem;
+  min-width: 0;
 }
 
-.branchName {
-  font-weight: 600;
+.productoNombre {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--color-text);
 }
 
-.dateText {
-  color: var(--color-text-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.urgCritica {
-  color: var(--color-danger);
-  font-weight: 700;
-}
-
-.urgAlta {
-  color: var(--color-warning);
-  font-weight: 700;
-}
-
-.urgMedia {
-  color: var(--color-primary);
-  font-weight: 600;
-}
-
-.urgBaja {
-  color: var(--color-text-muted);
-  font-weight: 500;
-}
-
-.revisionTag {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  padding: 0.15rem 0.5rem;
-  border-radius: 999px;
-  font-size: 0.72rem;
-  font-weight: 600;
-  background: #eff6ff;
-  color: var(--color-primary);
-  border: 1px solid #bfdbfe;
-}
-
-.enCompraTag {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.12rem 0.45rem;
-  border-radius: 999px;
-  font-size: 0.72rem;
-  font-weight: 600;
-  background: #f3e8ff;
-  color: #6b21a8;
-}
-
-.notesLine {
-  width: 100%;
-  padding-left: 2.2rem;
-  font-size: 0.78rem;
+.otros {
+  flex-shrink: 0;
+  font-size: 0.75rem;
   color: var(--color-text-muted);
 }
 
-.headerRight {
+.meta {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.sucursal {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.notaIcono {
+  display: inline-flex;
+  color: var(--color-text-muted);
+}
+
+.avance {
+  display: flex;
   align-items: center;
   gap: 0.5rem;
 }
 
-.statusSummary {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.35rem;
-  font-size: 0.8rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  margin-right: 0.25rem;
-}
-
-.bucketSinStock {
+.avanceTexto {
+  min-width: 2.75rem;
+  text-align: right;
+  font-size: 0.75rem;
   color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
 }
 
-.bucketSinEnviar {
-  color: var(--color-primary);
+.acciones {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.25rem;
 }
 
-.bucketEnviado {
-  color: var(--color-warning);
-}
-
-.bucketRecibido {
-  color: var(--color-success);
-}
-
-.qtyMono {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-weight: 500;
-}
-
-.actionBtn {
+.btnPrincipal,
+.btnSecundario {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
-  padding: 0.35rem 0.65rem;
-  border-radius: 0.45rem;
-  border: 1px solid var(--color-border-strong);
-  background: var(--color-bg-elevated);
-  color: var(--color-text);
+  gap: 0.375rem;
+  padding: 0.3125rem 0.625rem;
+  border-radius: 0.375rem;
   font-size: 0.78rem;
   font-weight: 600;
-  cursor: pointer;
   white-space: nowrap;
+  cursor: pointer;
 }
 
-.actionBtn:hover {
-  border-color: var(--color-primary);
+/* En una lista se repite en cada fila: el relleno sólido queda solo para el
+   botón principal de la pantalla ("Nuevo pedido"). */
+.btnPrincipal {
+  border: 1px solid transparent;
+  background: var(--color-primary-soft);
   color: var(--color-primary);
 }
 
-.actionBtnPrimary {
-  border-color: var(--color-primary);
-  background: #eff6ff;
-  color: var(--color-primary);
-}
-
-.actionBtnPrimary:hover {
+.btnPrincipal:hover {
   background: var(--color-primary);
   color: var(--color-primary-contrast);
 }
 
-.actionBtnSuccess {
-  border-color: var(--color-success);
-  background: var(--color-success);
-  color: #ffffff;
-}
-
-.actionBtnSuccess:hover {
-  opacity: 0.92;
-  color: #ffffff;
-}
-
-.tableWrap {
-  overflow-x: auto;
-}
-
-.linesTable {
-  width: 100%;
-  border-collapse: collapse;
-  text-align: left;
-}
-
-.linesTable th {
-  padding: 0.5rem 0.75rem;
-  font-size: 0.72rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--color-text-muted);
-  border-bottom: 1px solid var(--color-border);
-  white-space: nowrap;
-}
-
-.linesTable th:first-child,
-.linesTable td:first-child {
-  padding-left: 2.75rem;
-}
-
-.linesTable td {
-  padding: 0.6rem 0.75rem;
-  font-size: 0.85rem;
-  border-bottom: 1px solid #f1f5f9;
-  vertical-align: middle;
-}
-
-.linesTable tbody tr:last-child td {
-  border-bottom: none;
-}
-
-.linesTable tbody tr:hover {
-  background: #f8fafc;
-}
-
-.numCol {
-  text-align: right;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.prodName {
-  font-weight: 600;
+.btnSecundario {
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-elevated);
   color: var(--color-text);
+  font-weight: 500;
 }
 
-.prodMeta {
-  font-size: 0.75rem;
+.btnSecundario:hover {
+  border-color: var(--color-border-strong);
+  color: var(--color-primary);
+}
+
+/* Productos del pedido (al desplegar) */
+
+.detalle {
+  padding: 0.25rem 0.75rem 0.75rem calc(0.5rem + 1.5rem + 0.75rem + 4.75rem + 0.75rem);
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.nota {
+  margin: 0;
+  font-size: 0.78rem;
   color: var(--color-text-muted);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
-.mutedZero {
-  color: #cbd5e1;
+.linea {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) 7rem minmax(0, 1.4fr) 4rem;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.8rem;
 }
 
-.linkBtn {
+.lineaProducto {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.lineaNombre {
+  color: var(--color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lineaCodigo {
+  font-size: 0.72rem;
+  color: var(--color-text-muted);
+}
+
+.lineaTexto {
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.lineaCantidad {
+  color: var(--color-text);
+  margin-right: 0.5rem;
+}
+
+.lineaAccion {
+  text-align: right;
+}
+
+.link {
+  padding: 0;
   border: none;
-  background: transparent;
+  background: none;
   color: var(--color-primary);
   font-size: 0.78rem;
   font-weight: 600;
   cursor: pointer;
 }
 
-.linkBtn:hover {
+.link:hover {
   text-decoration: underline;
+}
+
+@media (max-width: 1100px) {
+  .fila {
+    grid-template-columns: 1.5rem 4.75rem minmax(0, 1fr) 8rem auto;
+  }
+
+  .meta {
+    grid-column: 3 / -1;
+    grid-row: 2;
+  }
+
+  .detalle {
+    padding-left: 2.75rem;
+  }
 }

@@ -6,13 +6,17 @@ import type {
   PedidoReposicion,
 } from '../../../../lib/types/PedidoReposicion';
 import {
+  agruparPedidosPorSeccion,
   autoDistribuirPorAntiguedad,
   autoDistribuirPorUrgencia,
   contarPedidosPorEstado,
+  describirAvance,
   filtrarPedidosPorEstados,
   obtenerBucketsActivosPedido,
   ordenarPedidos,
   resolverContextoActivoValido,
+  seccionDelPedido,
+  unidadesSinCubrir,
   validarAsignacionesLote,
 } from './logicaReposicion';
 
@@ -258,5 +262,98 @@ describe('logicaReposicion', () => {
       modo: 'pdv',
       contextoSucursalId: 'pdv-1',
     });
+  });
+});
+
+function conResumen(
+  resumen: Partial<PedidoReposicion['resumenCantidades']>,
+  overrides: Partial<PedidoReposicion> = {}
+): PedidoReposicion {
+  const base = crearPedidoMock({});
+  return crearPedidoMock({
+    ...overrides,
+    resumenCantidades: { ...base.resumenCantidades, ...resumen },
+  });
+}
+
+describe('secciones de la lista de pedidos', () => {
+  it('en Central prioriza lo que se puede despachar ya, después lo que falta revisar o cubrir', () => {
+    // Tiene unidades reservadas: aunque falte cubrir el resto, primero se envía lo que hay.
+    expect(
+      seccionDelPedido(conResumen({ listoParaEnviar: 2, sinStock: 3 }, { enRevision: true }), true)
+    ).toBe('enviar');
+    expect(seccionDelPedido(conResumen({ sinStock: 10 }, { enRevision: false }), true)).toBe('revisar');
+    expect(seccionDelPedido(conResumen({ sinStock: 10 }, { enRevision: true }), true)).toBe('cubrir');
+    expect(
+      seccionDelPedido(conResumen({ sinStock: 4, enCompra: 4 }, { enRevision: true }), true)
+    ).toBe('compra');
+    expect(
+      seccionDelPedido(conResumen({ sinStock: 0, enTransito: 5 }, { enRevision: true }), true)
+    ).toBe('transito');
+    expect(seccionDelPedido(conResumen({ sinStock: 10 }, { estado: 'cancelado' }), true)).toBe('recibido');
+  });
+
+  it('una compra parcial deja el pedido en "cubrir" por las unidades que siguen sin cubrir', () => {
+    const pedido = conResumen({ sinStock: 6, enCompra: 4 }, { enRevision: true });
+    expect(unidadesSinCubrir(pedido)).toBe(2);
+    expect(seccionDelPedido(pedido, true)).toBe('cubrir');
+  });
+
+  it('en el punto de venta separa lo que hay que recibir de lo que espera a Central', () => {
+    expect(seccionDelPedido(conResumen({ enTransito: 2 }), false)).toBe('recibir');
+    // Sin permiso para recibir en esa sucursal, no se le ofrece la recepción.
+    expect(seccionDelPedido(conResumen({ enTransito: 2 }, { editablePorPdv: false }), false, false)).toBe(
+      'preparacion'
+    );
+    expect(seccionDelPedido(conResumen({}, { editablePorPdv: true }), false)).toBe('pendiente');
+    expect(seccionDelPedido(conResumen({}, { editablePorPdv: false }), false)).toBe('preparacion');
+    expect(seccionDelPedido(conResumen({}, { estado: 'recibido' }), false)).toBe('recibido');
+  });
+
+  it('agrupa respetando el orden de entrada y omite las secciones vacías', () => {
+    const p1 = conResumen({ sinStock: 10 }, { id: 'p1', enRevision: true });
+    const p2 = conResumen({ listoParaEnviar: 3 }, { id: 'p2', enRevision: true });
+    const p3 = conResumen({ sinStock: 1 }, { id: 'p3', enRevision: true });
+    const p4 = conResumen({}, { id: 'p4', estado: 'recibido' });
+
+    const grupos = agruparPedidosPorSeccion([p1, p2, p3, p4], true);
+
+    expect(grupos.map((g) => g.seccion.clave)).toEqual(['enviar', 'cubrir', 'recibido']);
+    expect(grupos[1].pedidos.map((p) => p.id)).toEqual(['p1', 'p3']);
+    expect(grupos[2].seccion.plegadaPorDefecto).toBe(true);
+  });
+
+  it('agrupa en PDV consultando el permiso de recepción por sucursal', () => {
+    const norte = conResumen({ enTransito: 2 }, { id: 'n', sucursalId: 'pdv-norte', editablePorPdv: false });
+    const sur = conResumen({ enTransito: 2 }, { id: 's', sucursalId: 'pdv-sur', editablePorPdv: false });
+
+    const grupos = agruparPedidosPorSeccion([norte, sur], false, (id) => id === 'pdv-norte');
+
+    expect(grupos.map((g) => [g.seccion.clave, g.pedidos.map((p) => p.id)])).toEqual([
+      ['recibir', ['n']],
+      ['preparacion', ['s']],
+    ]);
+  });
+
+  it('describe el avance con el vocabulario de cada rol', () => {
+    const desglose = { sinStock: 5, sinEnviar: 1, enviado: 2, recibido: 1 };
+
+    expect(describirAvance(desglose, 3, true)).toEqual([
+      '1 recibida',
+      '2 en camino',
+      '1 reservada',
+      '3 en compra',
+      '2 sin cubrir',
+    ]);
+    // El punto de venta no ve las compras internas: todo lo no cubierto es "pendiente".
+    expect(describirAvance(desglose, 3, false)).toEqual([
+      '1 recibida',
+      '2 en camino',
+      '1 preparada',
+      '5 pendientes',
+    ]);
+    expect(describirAvance({ sinStock: 0, sinEnviar: 0, enviado: 0, recibido: 4 }, 0, true)).toEqual([
+      '4 recibidas',
+    ]);
   });
 });

@@ -206,6 +206,123 @@ export function ordenarPedidos(
   });
 }
 
+/**
+ * Sección de la lista según la próxima acción de quien mira: Central agrupa
+ * por lo que tiene que hacer (enviar, revisar, cubrir) y el punto de venta por
+ * lo que espera (recibir, revisión, preparación).
+ */
+export type SeccionPedido =
+  | 'enviar'
+  | 'revisar'
+  | 'cubrir'
+  | 'compra'
+  | 'transito'
+  | 'recibir'
+  | 'pendiente'
+  | 'preparacion'
+  | 'recibido';
+
+export interface DefinicionSeccion {
+  clave: SeccionPedido;
+  titulo: string;
+  plegadaPorDefecto?: boolean;
+}
+
+export const SECCIONES_CENTRAL: DefinicionSeccion[] = [
+  { clave: 'enviar', titulo: 'Listos para enviar' },
+  { clave: 'revisar', titulo: 'Por revisar' },
+  { clave: 'cubrir', titulo: 'Para cubrir con stock o compra' },
+  { clave: 'compra', titulo: 'Esperando la compra' },
+  { clave: 'transito', titulo: 'En camino al punto de venta' },
+  { clave: 'recibido', titulo: 'Recibidos', plegadaPorDefecto: true },
+];
+
+export const SECCIONES_PDV: DefinicionSeccion[] = [
+  { clave: 'recibir', titulo: 'Para recibir' },
+  { clave: 'pendiente', titulo: 'Esperando revisión de Central' },
+  { clave: 'preparacion', titulo: 'En preparación en Central' },
+  { clave: 'recibido', titulo: 'Recibidos', plegadaPorDefecto: true },
+];
+
+/** Unidades que Central todavía no cubrió ni con stock ni con una compra. */
+export function unidadesSinCubrir(pedido: Pick<PedidoReposicion, 'resumenCantidades'>): number {
+  const rc = pedido.resumenCantidades;
+  return Math.max(0, rc.sinStock - (rc.enCompra ?? 0));
+}
+
+export function seccionDelPedido(
+  pedido: Pick<PedidoReposicion, 'estado' | 'enRevision' | 'editablePorPdv' | 'resumenCantidades'>,
+  esCentral: boolean,
+  puedeRecibir = true
+): SeccionPedido {
+  const rc = pedido.resumenCantidades;
+  if (pedido.estado === 'recibido' || pedido.estado === 'cancelado') return 'recibido';
+
+  if (esCentral) {
+    if (rc.listoParaEnviar > 0) return 'enviar';
+    if (!pedido.enRevision) return 'revisar';
+    if (unidadesSinCubrir(pedido) > 0) return 'cubrir';
+    if ((rc.enCompra ?? 0) > 0) return 'compra';
+    if (rc.enTransito > 0) return 'transito';
+    return 'recibido';
+  }
+
+  if (rc.enTransito > 0 && puedeRecibir) return 'recibir';
+  if (pedido.editablePorPdv) return 'pendiente';
+  return 'preparacion';
+}
+
+/** Agrupa pedidos ya ordenados en sus secciones, sin secciones vacías. */
+export function agruparPedidosPorSeccion<
+  T extends Pick<PedidoReposicion, 'estado' | 'enRevision' | 'editablePorPdv' | 'resumenCantidades' | 'sucursalId'>,
+>(
+  pedidos: T[],
+  esCentral: boolean,
+  puedeRecibir: (sucursalId: string) => boolean = () => true
+): Array<{ seccion: DefinicionSeccion; pedidos: T[] }> {
+  const definiciones = esCentral ? SECCIONES_CENTRAL : SECCIONES_PDV;
+  const porClave = new Map<SeccionPedido, T[]>();
+  for (const pedido of pedidos) {
+    const clave = seccionDelPedido(pedido, esCentral, puedeRecibir(pedido.sucursalId));
+    porClave.set(clave, [...(porClave.get(clave) ?? []), pedido]);
+  }
+  return definiciones
+    .filter((d) => (porClave.get(d.clave)?.length ?? 0) > 0)
+    .map((d) => ({ seccion: d, pedidos: porClave.get(d.clave)! }));
+}
+
+const plural = (n: number, singular: string, pluralTexto: string) =>
+  `${n} ${n === 1 ? singular : pluralTexto}`;
+
+/**
+ * Avance de un pedido o línea en palabras, con el mismo vocabulario que la
+ * barra de avance. El punto de venta no ve lo que está "en compra": para él
+ * son unidades pendientes.
+ */
+export function describirAvance(
+  desglose: DesgloseBucketsPedido,
+  enCompra: number | undefined,
+  esCentral: boolean
+): string[] {
+  const compra = esCentral ? Math.max(0, enCompra ?? 0) : 0;
+  const sinCubrir = Math.max(0, desglose.sinStock - compra);
+  const partes: string[] = [];
+  if (desglose.recibido > 0) partes.push(plural(desglose.recibido, 'recibida', 'recibidas'));
+  if (desglose.enviado > 0) partes.push(`${desglose.enviado} en camino`);
+  if (desglose.sinEnviar > 0) {
+    partes.push(
+      esCentral
+        ? plural(desglose.sinEnviar, 'reservada', 'reservadas')
+        : plural(desglose.sinEnviar, 'preparada', 'preparadas')
+    );
+  }
+  if (compra > 0) partes.push(`${compra} en compra`);
+  if (sinCubrir > 0) {
+    partes.push(esCentral ? `${sinCubrir} sin cubrir` : plural(sinCubrir, 'pendiente', 'pendientes'));
+  }
+  return partes;
+}
+
 export function autoDistribuirPorAntiguedad(
   lineas: LineaPendienteComprasRef[],
   totalDisponible: number

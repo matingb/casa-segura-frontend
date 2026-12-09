@@ -6,11 +6,50 @@
   background: var(--color-bg-elevated);
 }
 
+.emptyIcon {
+  color: var(--color-success);
+}
+
 .emptyTitle {
-  font-size: 0.95rem;
-  font-weight: 600;
+  font-size: 0.9rem;
   color: var(--color-text);
   margin: 0.5rem 0 0.75rem;
+}
+
+.grupos {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.grupo {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.grupoHeader {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+  padding: 0 0.25rem;
+}
+
+.grupoTitulo {
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.grupoConteo {
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.grupoAyuda {
+  margin-left: 0.5rem;
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
 }
 
 .tableWrap {
@@ -27,21 +66,18 @@
 }
 
 .table th {
-  padding: 0.75rem 0.9rem;
-  font-size: 0.72rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  padding: 0.5rem 0.875rem;
+  font-size: 0.75rem;
+  font-weight: 500;
   color: var(--color-text-muted);
   border-bottom: 1px solid var(--color-border);
-  background: #f8fafc;
   white-space: nowrap;
 }
 
 .table td {
-  padding: 0.85rem 0.9rem;
-  font-size: 0.875rem;
-  border-bottom: 1px solid #f1f5f9;
+  padding: 0.625rem 0.875rem;
+  font-size: 0.8125rem;
+  border-bottom: 1px solid var(--color-border);
   vertical-align: middle;
 }
 
@@ -54,15 +90,12 @@
 }
 
 .row:hover {
-  background: #f8fafc;
+  background: #fafafa;
 }
 
-.rowSelected {
-  background: #eff6ff;
-}
-
+.rowSelected,
 .rowSelected:hover {
-  background: #dbeafe;
+  background: #f5f8ff;
 }
 
 .checkCol {
@@ -70,93 +103,41 @@
 }
 
 .prodName {
-  font-weight: 600;
   color: var(--color-text);
 }
 
 .prodMeta {
-  font-size: 0.75rem;
+  font-size: 0.72rem;
   color: var(--color-text-muted);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  margin-top: 0.15rem;
+  margin-top: 0.125rem;
 }
 
-.ordersSummary {
-  font-size: 0.8rem;
+.pedidos {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  white-space: nowrap;
   color: var(--color-text);
 }
 
-.ordersCount {
-  font-weight: 600;
-}
-
-.sep {
-  color: var(--color-border-strong);
-  margin: 0 0.35rem;
-}
-
-.oldestDate {
-  font-size: 0.73rem;
+.muted {
   color: var(--color-text-muted);
-  margin-top: 0.15rem;
-  font-variant-numeric: tabular-nums;
-}
-
-.urgCritica {
-  color: var(--color-danger);
-  font-weight: 700;
-}
-
-.urgAlta {
-  color: var(--color-warning);
-  font-weight: 700;
-}
-
-.urgMedia {
-  color: var(--color-primary);
-  font-weight: 600;
-}
-
-.urgBaja {
-  color: var(--color-text-muted);
-  font-weight: 500;
 }
 
 .numCol {
+  width: 7rem;
   text-align: right;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-.boldQty {
-  font-weight: 700;
-  color: var(--color-text);
-}
-
-.stockZero {
-  color: var(--color-danger);
-  font-weight: 600;
-}
-
-.stockOk {
-  color: var(--color-text);
-  font-weight: 600;
-}
-
-.reservedSub {
+.sub {
   display: block;
-  font-size: 0.7rem;
-  color: var(--color-primary);
-  margin-top: 0.1rem;
+  font-size: 0.72rem;
+  color: var(--color-text-muted);
 }
 
-.shortageWarn {
-  color: var(--color-warning);
-  font-weight: 700;
-}
-
-.shortageOk {
-  color: var(--color-success);
+.falta {
   font-weight: 600;
+  color: var(--color-text);
 }

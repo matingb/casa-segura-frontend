@@ -1,392 +1,316 @@
 'use client';
 
+import { useState, type ReactNode } from 'react';
 import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
   Eye,
-  Lock,
   Package,
   Pencil,
   RotateCcw,
   ShieldCheck,
+  ShoppingCart,
+  StickyNote,
   Truck,
 } from 'lucide-react';
+import ActionMenu, { type ActionMenuItem } from '../../../../../components/ui/ActionMenu/ActionMenu';
 import Button from '../../../../../components/ui/Button/Button';
-import type {
-  BucketEtapaPedido,
-  NivelUrgencia,
-  PedidoReposicion,
-  PedidoReposicionItem,
-} from '../../../../../lib/types/PedidoReposicion';
-import { formatFecha } from '../../../../../lib/utils/formatters';
+import type { PedidoReposicion } from '../../../../../lib/types/PedidoReposicion';
+import { formatFecha, formatHace } from '../../../../../lib/utils/formatters';
 import {
-  ETIQUETA_ESTADO_COMPRAS,
-  ETIQUETA_ESTADO_LOGISTICO,
-  ETIQUETA_URGENCIA,
-  obtenerBucketsActivosPedido,
+  agruparPedidosPorSeccion,
+  describirAvance,
+  seccionDelPedido,
+  type SeccionPedido,
+  SECCIONES_CENTRAL,
+  SECCIONES_PDV,
+  unidadesSinCubrir,
 } from '../../_lib/logicaReposicion';
+import BarraAvance, { LeyendaAvance } from '../BarraAvance/BarraAvance';
+import UrgenciaTag from '../UrgenciaTag/UrgenciaTag';
 import styles from './PedidosLista.module.css';
 
 interface PedidosListaProps {
   pedidos: PedidoReposicion[];
   esCentral: boolean;
   puedeRecibirEnPdv: (sucursalId: string) => boolean;
-  colapsados: Record<string, boolean>;
-  onToggleColapso: (pedidoId: string) => void;
+  expandidos: Record<string, boolean>;
+  onToggleExpandido: (pedidoId: string) => void;
   onVerDetalle: (pedidoId: string) => void;
   onNuevoPedido: () => void;
   onEditarPedido?: (pedido: PedidoReposicion) => void;
   onMarcarEnRevision?: (pedido: PedidoReposicion) => void;
+  onCubrirPedido?: (pedido: PedidoReposicion) => void;
   onAbrirProductoEnCompras?: (productoId: string) => void;
   onLiberarReserva?: (pedido: PedidoReposicion) => void;
   onEnviarRemito?: (pedido: PedidoReposicion) => void;
   onConfirmarRecepcion?: (pedido: PedidoReposicion) => void;
 }
 
-function claseUrgencia(urgencia: NivelUrgencia): string {
-  switch (urgencia) {
-    case 'critica':
-      return styles.urgCritica;
-    case 'alta':
-      return styles.urgAlta;
-    case 'media':
-      return styles.urgMedia;
-    case 'baja':
-      return styles.urgBaja;
+function seccionesPlegadasIniciales(): Partial<Record<SeccionPedido, boolean>> {
+  const plegadas: Partial<Record<SeccionPedido, boolean>> = {};
+  for (const s of [...SECCIONES_CENTRAL, ...SECCIONES_PDV]) {
+    if (s.plegadaPorDefecto) plegadas[s.clave] = true;
   }
-}
-
-function claseBucket(bucket: BucketEtapaPedido): string {
-  switch (bucket) {
-    case 'sin_stock':
-      return styles.bucketSinStock;
-    case 'asignado_sin_enviar':
-      return styles.bucketSinEnviar;
-    case 'enviado':
-      return styles.bucketEnviado;
-    case 'recibido':
-      return styles.bucketRecibido;
-  }
-}
-
-function obtenerSegmentosEstadoLinea(
-  linea: PedidoReposicionItem,
-  esCentral: boolean,
-  enRevision: boolean
-): Array<{ texto: string; clase: string }> {
-  const b = linea.desgloseEstados;
-  const enCompra = esCentral ? (linea.cantidadEnCompra ?? 0) : 0;
-  const sinStockLibre = Math.max(0, b.sinStock - enCompra);
-  const activos =
-    Number(b.recibido > 0) +
-    Number(b.enviado > 0) +
-    Number(b.sinEnviar > 0) +
-    Number(enCompra > 0) +
-    Number(sinStockLibre > 0);
-
-  if (activos > 1) {
-    const segs: Array<{ texto: string; clase: string }> = [];
-    if (b.recibido > 0) segs.push({ texto: `${b.recibido} recib.`, clase: styles.bucketRecibido });
-    if (b.enviado > 0) segs.push({ texto: `${b.enviado} env.`, clase: styles.bucketEnviado });
-    if (b.sinEnviar > 0) segs.push({ texto: `${b.sinEnviar} sin enviar`, clase: styles.bucketSinEnviar });
-    if (enCompra > 0) segs.push({ texto: `${enCompra} en compra`, clase: styles.enCompraTag });
-    if (sinStockLibre > 0) segs.push({ texto: `${sinStockLibre} sin stock`, clase: styles.bucketSinStock });
-    return segs;
-  }
-
-  if (b.recibido > 0) return [{ texto: 'Recibido', clase: styles.bucketRecibido }];
-  if (b.enviado > 0) return [{ texto: 'Enviado', clase: styles.bucketEnviado }];
-  if (b.sinEnviar > 0) {
-    if (esCentral && linea.estadoCompras && linea.estadoCompras !== 'pendiente') {
-      return [
-        {
-          texto: `${ETIQUETA_ESTADO_COMPRAS[linea.estadoCompras]} (sin enviar)`,
-          clase: styles.bucketSinEnviar,
-        },
-      ];
-    }
-    return [{ texto: 'Sin enviar', clase: styles.bucketSinEnviar }];
-  }
-  if (enCompra > 0) {
-    return [{ texto: `En compra (${enCompra} u.)`, clase: styles.enCompraTag }];
-  }
-  if (!esCentral && enRevision) {
-    return [{ texto: 'En Revisión', clase: styles.bucketSinEnviar }];
-  }
-  return [
-    {
-      texto: esCentral ? 'Pendiente' : 'Sin stock',
-      clase: styles.bucketSinStock,
-    },
-  ];
+  return plegadas;
 }
 
 export default function PedidosLista({
   pedidos,
   esCentral,
   puedeRecibirEnPdv,
-  colapsados,
-  onToggleColapso,
+  expandidos,
+  onToggleExpandido,
   onVerDetalle,
   onNuevoPedido,
   onEditarPedido,
   onMarcarEnRevision,
+  onCubrirPedido,
   onAbrirProductoEnCompras,
   onLiberarReserva,
   onEnviarRemito,
   onConfirmarRecepcion,
 }: PedidosListaProps) {
+  const [plegadas, setPlegadas] = useState(seccionesPlegadasIniciales);
+
   if (pedidos.length === 0) {
     return (
       <div className={styles.emptyState}>
-        <Package size={30} color="#9ca3af" />
+        <Package size={28} aria-hidden="true" className={styles.emptyIcon} />
         <p className={styles.emptyTitle}>No hay pedidos de reposición para los filtros actuales.</p>
-        <Button variant="primary" onClick={onNuevoPedido}>
+        <Button variant="secondary" onClick={onNuevoPedido}>
           Nuevo pedido
         </Button>
       </div>
     );
   }
 
+  const grupos = agruparPedidosPorSeccion(pedidos, esCentral, (sucursalId) =>
+    esCentral ? false : puedeRecibirEnPdv(sucursalId)
+  );
+
+  const accionesDe = (pedido: PedidoReposicion) => {
+    const rc = pedido.resumenCantidades;
+    const puedeRecibir = !esCentral && puedeRecibirEnPdv(pedido.sucursalId);
+    const seccion = seccionDelPedido(pedido, esCentral, puedeRecibir);
+    const sinCubrir = unidadesSinCubrir(pedido);
+    const cerrado = seccion === 'recibido';
+
+    let principal: ReactNode = null;
+    const menu: ActionMenuItem[] = [
+      { label: 'Ver detalle', icon: <Eye size={14} />, onSelect: () => onVerDetalle(pedido.id) },
+    ];
+
+    if (seccion === 'enviar' && onEnviarRemito) {
+      principal = (
+        <button type="button" className={styles.btnPrincipal} onClick={() => onEnviarRemito(pedido)}>
+          <Truck size={14} aria-hidden="true" />
+          Enviar {rc.listoParaEnviar} u.
+        </button>
+      );
+    } else if (seccion === 'revisar' && onMarcarEnRevision) {
+      principal = (
+        <button
+          type="button"
+          className={styles.btnSecundario}
+          onClick={() => onMarcarEnRevision(pedido)}
+          title="Bloquea la edición del punto de venta"
+        >
+          Marcar en revisión
+        </button>
+      );
+    } else if (seccion === 'cubrir' && onCubrirPedido) {
+      principal = (
+        <button type="button" className={styles.btnSecundario} onClick={() => onCubrirPedido(pedido)}>
+          Cubrir {sinCubrir} u.
+        </button>
+      );
+    } else if (seccion === 'recibir' && onConfirmarRecepcion) {
+      principal = (
+        <button
+          type="button"
+          className={styles.btnPrincipal}
+          onClick={() => onConfirmarRecepcion(pedido)}
+        >
+          <CheckCircle2 size={14} aria-hidden="true" />
+          Recibir {rc.enTransito} u.
+        </button>
+      );
+    } else if (seccion === 'pendiente' && onEditarPedido) {
+      principal = (
+        <button type="button" className={styles.btnSecundario} onClick={() => onEditarPedido(pedido)}>
+          Editar
+        </button>
+      );
+    }
+
+    if (esCentral && !cerrado) {
+      if (rc.listoParaEnviar > 0 && onLiberarReserva) {
+        menu.push({
+          label: 'Liberar reserva',
+          icon: <RotateCcw size={14} />,
+          onSelect: () => onLiberarReserva(pedido),
+        });
+      }
+      if (!pedido.enRevision && seccion !== 'revisar' && onMarcarEnRevision) {
+        menu.push({
+          label: 'Marcar en revisión',
+          icon: <ShieldCheck size={14} />,
+          onSelect: () => onMarcarEnRevision(pedido),
+        });
+      }
+      if (pedido.enRevision && sinCubrir > 0 && seccion !== 'cubrir' && onCubrirPedido) {
+        menu.push({
+          label: `Cubrir ${sinCubrir} u. en Compras`,
+          icon: <ShoppingCart size={14} />,
+          onSelect: () => onCubrirPedido(pedido),
+        });
+      }
+    }
+    if (!esCentral) {
+      if (pedido.editablePorPdv && seccion !== 'pendiente' && onEditarPedido) {
+        menu.push({ label: 'Editar', icon: <Pencil size={14} />, onSelect: () => onEditarPedido(pedido) });
+      }
+      if (puedeRecibir && rc.enTransito > 0 && seccion !== 'recibir' && onConfirmarRecepcion) {
+        menu.push({
+          label: `Recibir ${rc.enTransito} u.`,
+          icon: <CheckCircle2 size={14} />,
+          onSelect: () => onConfirmarRecepcion(pedido),
+        });
+      }
+    }
+
+    return { principal, menu };
+  };
+
   return (
-    <div className={styles.list}>
-      {pedidos.map((pedido) => {
-        const expandido = !colapsados[pedido.id];
-        const lineas = pedido.items ?? [];
-        const bucketsActivos = [...obtenerBucketsActivosPedido(pedido)].reverse();
-        const rc = pedido.resumenCantidades;
-        const puedeRecibir = !esCentral && puedeRecibirEnPdv(pedido.sucursalId) && rc.enTransito > 0;
+    <div className={styles.lista}>
+      <LeyendaAvance esCentral={esCentral} />
 
+      {grupos.map(({ seccion, pedidos: pedidosSeccion }) => {
+        const plegada = Boolean(plegadas[seccion.clave]);
         return (
-          <section key={pedido.id} className={styles.orderCard}>
-            <div className={styles.cardHeader}>
-              <div className={styles.headerLeft}>
-                <button
-                  type="button"
-                  onClick={() => onToggleColapso(pedido.id)}
-                  aria-expanded={expandido}
-                  aria-label={`${expandido ? 'Contraer' : 'Expandir'} pedido ${pedido.numero}`}
-                  className={styles.collapseBtn}
-                >
-                  {expandido ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
-                </button>
+          <section key={seccion.clave} className={styles.seccion}>
+            <button
+              type="button"
+              className={styles.seccionHeader}
+              aria-expanded={!plegada}
+              onClick={() => setPlegadas((prev) => ({ ...prev, [seccion.clave]: !plegada }))}
+            >
+              {plegada ? <ChevronRight size={15} aria-hidden="true" /> : <ChevronDown size={15} aria-hidden="true" />}
+              <span className={styles.seccionTitulo}>{seccion.titulo}</span>
+              <span className={styles.seccionConteo}>{pedidosSeccion.length}</span>
+            </button>
 
-                <div className={styles.metaRow}>
-                  <button
-                    type="button"
-                    className={styles.orderNum}
-                    onClick={() => onVerDetalle(pedido.id)}
-                  >
-                    {pedido.numero}
-                  </button>
+            {!plegada && (
+              <ul className={styles.filas}>
+                {pedidosSeccion.map((pedido) => {
+                  const expandido = Boolean(expandidos[pedido.id]);
+                  const lineas = pedido.items ?? [];
+                  const rc = pedido.resumenCantidades;
+                  const { principal, menu } = accionesDe(pedido);
+                  const primerProducto = lineas[0]?.productoNombre ?? pedido.productoNombre;
+                  const otrosProductos = Math.max(0, lineas.length - 1);
 
-                  {esCentral && (
-                    <>
-                      <span className={styles.sep}>·</span>
-                      <span className={styles.branchName}>{pedido.sucursalNombre}</span>
-                    </>
-                  )}
+                  return (
+                    <li key={pedido.id} className={styles.item}>
+                      <div className={styles.fila}>
+                        <button
+                          type="button"
+                          className={styles.chevron}
+                          onClick={() => onToggleExpandido(pedido.id)}
+                          aria-expanded={expandido}
+                          aria-label={`${expandido ? 'Ocultar' : 'Ver'} productos de ${pedido.numero}`}
+                        >
+                          {expandido ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+                        </button>
 
-                  <span className={styles.sep}>·</span>
-                  <span className={styles.dateText}>{formatFecha(pedido.fecha)}</span>
+                        <button type="button" className={styles.numero} onClick={() => onVerDetalle(pedido.id)}>
+                          {pedido.numero}
+                        </button>
 
-                  <span className={styles.sep}>·</span>
-                  <span className={claseUrgencia(pedido.urgencia)}>
-                    Urgencia {ETIQUETA_URGENCIA[pedido.urgencia]}
-                  </span>
-
-                  {pedido.enRevision && pedido.estado !== 'recibido' && (
-                    <span className={styles.revisionTag} title="Pedido tomado por Central — edición bloqueada">
-                      <Lock size={11} aria-hidden="true" />
-                      En Revisión
-                    </span>
-                  )}
-
-                  {esCentral && (rc.enCompra ?? 0) > 0 && (
-                    <span className={styles.enCompraTag}>
-                      En compra: {rc.enCompra} u.
-                    </span>
-                  )}
-                </div>
-
-                {pedido.notas && <p className={styles.notesLine}>Nota: {pedido.notas}</p>}
-              </div>
-
-              <div className={styles.headerRight}>
-                <div className={styles.statusSummary}>
-                  {bucketsActivos.length <= 1 ? (
-                    <span className={claseBucket(bucketsActivos[0]?.bucket ?? 'sin_stock')}>
-                      {pedido.enRevision && (bucketsActivos[0]?.bucket ?? 'sin_stock') === 'sin_stock'
-                        ? 'En Revisión'
-                        : ETIQUETA_ESTADO_LOGISTICO[bucketsActivos[0]?.bucket ?? 'sin_stock']}
-                    </span>
-                  ) : (
-                    bucketsActivos.map((entry, idx) => (
-                      <span key={entry.bucket}>
-                        {idx > 0 && <span className={styles.sep}> · </span>}
-                        <span className={claseBucket(entry.bucket)}>
-                          {ETIQUETA_ESTADO_LOGISTICO[entry.bucket]}{' '}
-                          <span className={styles.qtyMono}>({entry.cantidad} u.)</span>
+                        <span className={styles.producto} title={lineas.map((l) => l.productoNombre).join(', ')}>
+                          <span className={styles.productoNombre}>{primerProducto}</span>
+                          {otrosProductos > 0 && <span className={styles.otros}>+{otrosProductos}</span>}
                         </span>
-                      </span>
-                    ))
-                  )}
-                </div>
 
-                {!esCentral && pedido.editablePorPdv && onEditarPedido && (
-                  <button
-                    type="button"
-                    className={styles.actionBtn}
-                    onClick={() => onEditarPedido(pedido)}
-                  >
-                    <Pencil size={13} aria-hidden="true" />
-                    Editar
-                  </button>
-                )}
-
-                {esCentral && !pedido.enRevision && pedido.estado !== 'recibido' && onMarcarEnRevision && (
-                  <button
-                    type="button"
-                    className={styles.actionBtn}
-                    onClick={() => onMarcarEnRevision(pedido)}
-                  >
-                    <ShieldCheck size={14} aria-hidden="true" />
-                    Marcar En Revisión
-                  </button>
-                )}
-
-                {esCentral && rc.listoParaEnviar > 0 && onLiberarReserva && (
-                  <button
-                    type="button"
-                    className={styles.actionBtn}
-                    onClick={() => onLiberarReserva(pedido)}
-                    title="Devolver unidades reservadas al stock disponible de Casa Central"
-                  >
-                    <RotateCcw size={13} aria-hidden="true" />
-                    Liberar
-                  </button>
-                )}
-
-                {esCentral && rc.listoParaEnviar > 0 && onEnviarRemito && (
-                  <button
-                    type="button"
-                    className={`${styles.actionBtn} ${styles.actionBtnPrimary}`}
-                    onClick={() => onEnviarRemito(pedido)}
-                  >
-                    <Truck size={14} aria-hidden="true" />
-                    Enviar ({rc.listoParaEnviar} u.)
-                  </button>
-                )}
-
-                {puedeRecibir && onConfirmarRecepcion && (
-                  <button
-                    type="button"
-                    className={`${styles.actionBtn} ${styles.actionBtnSuccess}`}
-                    onClick={() => onConfirmarRecepcion(pedido)}
-                  >
-                    <CheckCircle2 size={14} aria-hidden="true" />
-                    Confirmar recepción ({rc.enTransito} u.)
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  className={styles.actionBtn}
-                  onClick={() => onVerDetalle(pedido.id)}
-                  aria-label={`Ver detalle de ${pedido.numero}`}
-                >
-                  <Eye size={14} aria-hidden="true" />
-                  Detalle
-                </button>
-              </div>
-            </div>
-
-            {expandido && lineas.length > 0 && (
-              <div className={styles.tableWrap}>
-                <table className={styles.linesTable}>
-                  <thead>
-                    <tr>
-                      <th>Producto</th>
-                      <th className={styles.numCol}>Solicitado</th>
-                      {esCentral && <th className={styles.numCol}>Asignado</th>}
-                      <th className={styles.numCol}>Enviado</th>
-                      <th className={styles.numCol}>Recibido</th>
-                      <th>Estado</th>
-                      {esCentral && <th className={styles.numCol}>Acción</th>}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {lineas.map((linea) => {
-                      const segmentos = obtenerSegmentosEstadoLinea(
-                        linea,
-                        esCentral,
-                        pedido.enRevision
-                      );
-                      const pendienteEnCompras = (linea.pendienteCompras ?? 0) > 0;
-
-                      return (
-                        <tr key={linea.id}>
-                          <td>
-                            <div className={styles.prodName}>{linea.productoNombre}</div>
-                            <div className={styles.prodMeta}>
-                              {linea.productoCodigo}
-                              {linea.productoMarca ? ` · ${linea.productoMarca}` : ''}
-                            </div>
-                          </td>
-
-                          <td className={styles.numCol}>{linea.cantidad} u.</td>
-
-                          {esCentral && (
-                            <td className={styles.numCol}>
-                              <span className={linea.cantidadAsignada > 0 ? undefined : styles.mutedZero}>
-                                {linea.cantidadAsignada} / {linea.cantidad}
-                              </span>
-                            </td>
-                          )}
-
-                          <td className={styles.numCol}>
-                            <span className={linea.cantidadEnviada > 0 ? undefined : styles.mutedZero}>
-                              {linea.cantidadEnviada} / {linea.cantidad}
+                        <span className={styles.meta}>
+                          {esCentral && <span className={styles.sucursal}>{pedido.sucursalNombre}</span>}
+                          <span title={formatFecha(pedido.fecha)}>{formatHace(pedido.fecha)}</span>
+                          <UrgenciaTag urgencia={pedido.urgencia} />
+                          {pedido.notas && (
+                            <span className={styles.notaIcono} title={`Nota: ${pedido.notas}`}>
+                              <StickyNote size={13} aria-label="Tiene nota" />
                             </span>
-                          </td>
-
-                          <td className={styles.numCol}>
-                            <span className={linea.cantidadRecibida > 0 ? undefined : styles.mutedZero}>
-                              {linea.cantidadRecibida} / {linea.cantidad}
-                            </span>
-                          </td>
-
-                          <td>
-                            {segmentos.map((seg, idx) => (
-                              <span key={idx}>
-                                {idx > 0 && <span className={styles.sep}> · </span>}
-                                <span className={seg.clase}>{seg.texto}</span>
-                              </span>
-                            ))}
-                          </td>
-
-                          {esCentral && (
-                            <td className={styles.numCol}>
-                              {pendienteEnCompras && onAbrirProductoEnCompras ? (
-                                <button
-                                  type="button"
-                                  className={styles.linkBtn}
-                                  onClick={() => onAbrirProductoEnCompras(linea.productoId)}
-                                >
-                                  Gestionar
-                                </button>
-                              ) : (
-                                <span className={styles.mutedZero}>—</span>
-                              )}
-                            </td>
                           )}
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                        </span>
+
+                        <span className={styles.avance}>
+                          <BarraAvance
+                            desglose={pedido.desgloseEstados}
+                            total={rc.solicitado}
+                            enCompra={rc.enCompra}
+                            esCentral={esCentral}
+                          />
+                          <span className={styles.avanceTexto}>
+                            {rc.recibido}/{rc.solicitado}
+                          </span>
+                        </span>
+
+                        <span className={styles.acciones}>
+                          {principal}
+                          <ActionMenu items={menu} label={`Acciones de ${pedido.numero}`} />
+                        </span>
+                      </div>
+
+                      {expandido && (
+                        <div className={styles.detalle}>
+                          {pedido.notas && <p className={styles.nota}>Nota: {pedido.notas}</p>}
+                          {lineas.map((linea) => {
+                            const pendienteCompras = (linea.pendienteCompras ?? 0) > 0;
+                            return (
+                              <div key={linea.id} className={styles.linea}>
+                                <span className={styles.lineaProducto}>
+                                  <span className={styles.lineaNombre}>{linea.productoNombre}</span>
+                                  <span className={styles.lineaCodigo}>
+                                    {linea.productoCodigo}
+                                    {linea.productoMarca ? ` · ${linea.productoMarca}` : ''}
+                                  </span>
+                                </span>
+                                <span className={styles.lineaAvance}>
+                                  <BarraAvance
+                                    desglose={linea.desgloseEstados}
+                                    total={linea.cantidad}
+                                    enCompra={linea.cantidadEnCompra}
+                                    esCentral={esCentral}
+                                    compacta
+                                  />
+                                </span>
+                                <span className={styles.lineaTexto}>
+                                  <span className={styles.lineaCantidad}>{linea.cantidad} u.</span>
+                                  {describirAvance(linea.desgloseEstados, linea.cantidadEnCompra, esCentral).join(' · ')}
+                                </span>
+                                <span className={styles.lineaAccion}>
+                                  {esCentral && pendienteCompras && onAbrirProductoEnCompras && (
+                                    <button
+                                      type="button"
+                                      className={styles.link}
+                                      onClick={() => onAbrirProductoEnCompras(linea.productoId)}
+                                    >
+                                      Cubrir
+                                    </button>
+                                  )}
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
             )}
           </section>
         );
