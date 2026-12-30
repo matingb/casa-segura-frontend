@@ -64,20 +64,20 @@ describe('Archivos del catálogo', () => {
     expect(fechaArchivoBuenosAires(new Date('2026-10-05T01:00:00Z'))).toBe('2026-10-04');
     expect(numeroExcel('1234567890123456')).toBe('1234567890123456');
   });
-  it('la lista por cliente exporta precio final y solo columnas de la lista blanca', () => {
-    const item = { codigo: 'USD', nombre: 'Producto', marca: 'Marca', modelo: 'MD-1', subtipoNombre: 'Subtipo', precioListaArs: '120000.00', descuentoTotalPorcentaje: 10, precioFinalArs: '108000.00', precioFinalUsd: '90.0000', iva: 21, monedaReferencia: 'USD' as const, importeReferencia: '100.0000', importeFinalReferencia: '90.0000', estadoPrecio: 'LEGADO_PENDIENTE_REVISION' as const };
-    // Aunque se pidan claves internas, no existen en la lista blanca y no salen.
-    const columnas = ['codigo', 'nombre', 'precioClienteArs', 'precioClienteUsd', 'precioListaArs', 'descuentoTotalPorcentaje', 'costoReposicion', 'estadoPrecio'];
+  it('la lista por cliente exporta precio cliente y columnas de la lista de precios elegidas', () => {
+    const item = { codigo: 'USD', nombre: 'Producto', marca: 'Marca', modelo: 'MD-1', subtipoNombre: 'Subtipo', precioListaArs: '120000.00', precioListaUsd: '100.0000', descuentoTotalPorcentaje: 10, precioFinalArs: '108000.00', precioFinalUsd: '90.0000', iva: 21, costoReposicion: '80000.00', margenMinimo: 10, stockMinimo: 2, cantidadDisponible: 5, cantidadReservada: 1, sucursalNombre: 'Centro', activo: true, monedaReferencia: 'USD' as const, importeReferencia: '100.0000', importeFinalReferencia: '90.0000', estadoPrecio: 'LEGADO_PENDIENTE_REVISION' as const };
+    // Claves inexistentes (ej. descuentoTotalPorcentaje, estadoPrecio) no salen, y las no elegidas tampoco.
+    const columnas = ['codigo', 'nombre', 'precioListaArs', 'precioClienteArs', 'precioClienteUsd', 'costoReposicion', 'cantidadDisponible', 'descuentoTotalPorcentaje', 'estadoPrecio'];
     const contextoPdv = { ...contexto, origen: 'SUCURSAL' as const, sucursal_id: 's1', sucursal_nombre: 'Centro' };
-    const params = { filas: [aFilaExportCliente(item)], columnas, cliente: { nombre: 'Cliente' }, sucursalNombre: 'Centro', contexto: contextoPdv };
+    const params = { filas: [aFilaExportCliente(item, 'Centro')], columnas, cliente: { nombre: 'Cliente' }, sucursalNombre: 'Centro', contexto: contextoPdv };
     const libro = crearLibroListaPreciosCliente(params);
     const fila = XLSX.utils.sheet_to_json<Record<string, unknown>>(libro.Sheets['Lista de precios'])[0];
-    expect(Object.keys(fila)).toEqual(['Código', 'Nombre', 'Precio cliente ARS', 'Precio cliente USD']);
-    expect(fila).toMatchObject({ 'Precio cliente ARS': 108000, 'Precio cliente USD': 90 });
+    expect(Object.keys(fila)).toEqual(['Código', 'Nombre', 'Costo de reposición', 'Precio de lista ARS', 'Precio cliente ARS', 'Precio cliente USD', 'Cantidad disponible']);
+    expect(fila).toMatchObject({ 'Costo de reposición': 80000, 'Precio de lista ARS': 120000, 'Precio cliente ARS': 108000, 'Precio cliente USD': 90, 'Cantidad disponible': 5 });
     const todo = JSON.stringify(libro.Sheets);
     expect(todo).toContain('Propia del PDV');
     expect(todo).toContain('Cotización actualizada');
-    for (const interno of ['120000', 'Descuento', 'Región', 'pendiente', 'LEGADO', 'Costo']) expect(todo).not.toContain(interno);
+    for (const noElegida of ['Descuento', 'Región', 'pendiente', 'LEGADO']) expect(todo).not.toContain(noElegida);
     expect(crearPdfListaPreciosCliente(params).getNumberOfPages()).toBe(1);
   });
   it('solo exporta las columnas elegidas, sin agregar ninguna por su cuenta', () => {

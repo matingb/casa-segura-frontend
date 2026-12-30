@@ -1,10 +1,14 @@
 import { StockItem } from '../../../../lib/types/Stock';
 import { ContextoMonetario } from '../../../../lib/types/Moneda';
-import { formatARS, formatPorcentaje, formatUSD } from '../../../../lib/utils/formatters';
+import { formatARS } from '../../../../lib/utils/formatters';
 import { fechaArchivoBuenosAires, metadatosPrecios, validarSnapshotPrecios } from '../../../../lib/utils/exportacion-precios';
 import { crearPdfListaPreciosAgrupada } from '../../../../lib/utils/exportPdfListaPrecios';
 import { PreciosSucursal } from '../_hooks/useListaPrecios';
-import { agruparPorCategoriaYSubcategoria, PDF_EXPORT_COLUMNS } from './exportColumns';
+import {
+  agruparPorCategoriaYSubcategoria,
+  PDF_COLUMNAS_DEFINICION,
+  stockItemAFilaExport,
+} from './exportColumns';
 
 export function crearPdfListaPrecios(
   items: StockItem[],
@@ -18,7 +22,7 @@ export function crearPdfListaPrecios(
   getCategoriaNombre?: (id: string) => string | null
 ) {
   validarSnapshotPrecios(items.map((i) => i.contextoMonetario), contexto);
-  const columnas = PDF_EXPORT_COLUMNS.filter((c) => selectedKeys.includes(c.key));
+  const columnas = PDF_COLUMNAS_DEFINICION.filter((c) => selectedKeys.includes(c.key));
   const grupos = agruparPorCategoriaYSubcategoria(items, getSubtipoNombre, getCategoriaNombre);
 
   return crearPdfListaPreciosAgrupada<StockItem>({
@@ -26,15 +30,17 @@ export function crearPdfListaPrecios(
     columnas: columnas.map((c) => ({
       key: c.key,
       label: c.label,
-      anchoBase: c.key === 'nombre' ? 42 : 23,
-      alineacion: c.key.endsWith('Ars') || c.key.endsWith('Usd') || c.key === 'costoReposicion' ? 'right' : 'left',
-      valorCelda: (item) => {
-        const valor = c.getValue(item, getSubtipoNombre(item.subtipoId), precios.get(item.id));
-        if (valor == null) return '—';
-        if (c.key.endsWith('Ars') || c.key === 'costoReposicion') return formatARS(String(valor));
-        if (c.key.endsWith('Usd')) return formatUSD(String(valor));
-        return c.label.endsWith('(%)') ? formatPorcentaje(valor as number | string) : String(valor);
-      },
+      anchoBase: c.anchoPdf,
+      alineacion: c.numerica ? 'right' : 'left',
+      valorCelda: (item) =>
+        c.pdf(
+          stockItemAFilaExport(
+            item,
+            getSubtipoNombre(item.subtipoId),
+            precios.get(item.id),
+            getCategoriaNombre?.(item.subtipoId)
+          )
+        ),
     })),
     metadatos: metadatosPrecios(
       contexto,

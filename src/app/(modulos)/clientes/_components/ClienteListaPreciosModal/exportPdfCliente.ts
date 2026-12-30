@@ -50,7 +50,7 @@ export function crearPdfListaPreciosCliente(params: ExportClienteParams) {
       alineacion: c.numerica ? 'right' : 'left',
       valorCelda: c.pdf,
     })),
-    metadatos: encabezadoCliente(params, columnas.some((c) => c.key === 'precioClienteUsd')),
+    metadatos: encabezadoCliente(params, columnas.some((c) => c.esUsd)),
     miniaturas: params.miniaturas,
     getImagenUrl: (fila) => fila.imagenUrl,
   });

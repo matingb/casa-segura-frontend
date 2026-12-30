@@ -178,7 +178,7 @@ export default function ClienteListaPreciosModal({
         if (!despues.clienteActivo || !despues.esSnapshotVigente(nuevos) || nuevos.sucursal.id !== captura.sucursalId || despues.filtros !== captura.filtros) {
           throw new Error('La lista cambió o dejó de estar disponible durante la actualización.');
         }
-        const filasActualizadas = captura.filtrar(nuevos.items).map(aFilaExportCliente);
+        const filasActualizadas = captura.filtrar(nuevos.items).map((item) => aFilaExportCliente(item, nuevos.sucursal.nombre));
         const miniaturas = conImagenes ? await cargarMiniaturasPdf(filasActualizadas) : undefined;
         if (conImagenes) {
           await revalidarAcceso();
@@ -205,7 +205,7 @@ export default function ClienteListaPreciosModal({
       showError('Esperá a que la lista esté completa y disponible antes de exportar.');
       return;
     }
-    const filas = lista.filtrar(datos.items).map(aFilaExportCliente);
+    const filas = lista.filtrar(datos.items).map((item) => aFilaExportCliente(item, datos.sucursal.nombre));
     if (!filas.length) {
       showError('No hay productos para exportar con el filtro actual.');
       return;

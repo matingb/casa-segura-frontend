@@ -12,7 +12,9 @@ export function crearLibroListaPrecios(items: StockItem[], selectedKeys: string[
     .flatMap((grupo) => grupo.subgrupos.flatMap((subgrupo) => subgrupo.items));
   const rows = ordenados.map(item => {
     const row: Record<string, string | number | boolean | null> = {};
-    for (const column of columns) row[column.label] = column.getValue(item, getSubtipoNombre(item.subtipoId), precios.get(item.id));
+    const subtipoNombre = getSubtipoNombre(item.subtipoId);
+    const categoriaNombre = getCategoriaNombre?.(item.subtipoId);
+    for (const column of columns) row[column.label] = column.getValue(item, subtipoNombre, precios.get(item.id), categoriaNombre);
     row['Moneda de referencia'] = item.precio?.moneda_referencia ?? 'ARS';
     row['Importe principal'] = numeroExcel(item.precio?.importe_referencia ?? item.precioVentaArs);
     row['Estado del precio'] = item.precio?.estado ?? 'LEGADO_PENDIENTE_REVISION';

@@ -119,9 +119,26 @@ describe('ClienteListaPreciosModal exportación y categorías', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Exportar Excel' }));
     const modal = within(screen.getByRole('dialog', { name: /Exportar lista de precios/ }));
-    expect(modal.getByRole('checkbox', { name: 'Categoría' })).toBeInTheDocument();
-    expect(modal.getByRole('checkbox', { name: 'Subcategoría' })).toBeInTheDocument();
+    for (const label of [
+      'Categoría',
+      'Subcategoría',
+      'Sucursal',
+      'Estado',
+      'Costo de reposición',
+      'Precio de lista ARS',
+      'Precio de lista USD',
+      'Precio cliente ARS',
+      'Precio cliente USD',
+      'IVA (%)',
+      'Margen mínimo (%)',
+      'Stock mínimo',
+      'Cantidad disponible',
+      'Cantidad reservada',
+    ]) {
+      expect(modal.getByRole('checkbox', { name: label })).toBeInTheDocument();
+    }
     expect(modal.queryByRole('checkbox', { name: 'Imagen' })).toBeNull();
+    expect(modal.queryByRole('checkbox', { name: 'Moneda de referencia' })).toBeNull();
     fireEvent.click(modal.getByRole('button', { name: 'Exportar Excel' }));
 
     await waitFor(() => expect(mocks.exportExcel).toHaveBeenCalledTimes(1));
@@ -137,6 +154,7 @@ describe('ClienteListaPreciosModal exportación y categorías', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Exportar PDF' }));
     const modalPdf = within(screen.getByRole('dialog', { name: /Exportar lista de precios/ }));
     const checkImagen = modalPdf.getByRole('checkbox', { name: 'Imagen' });
+    expect(modalPdf.getByRole('checkbox', { name: 'Moneda de referencia' })).toBeInTheDocument();
     expect(checkImagen).not.toBeChecked();
     expect(modalPdf.getByRole('button', { name: 'Restablecer selección' })).toBeInTheDocument();
     fireEvent.click(checkImagen);

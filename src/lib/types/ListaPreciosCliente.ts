@@ -1,12 +1,19 @@
 import { ContextoMonetario, Moneda, PrecioResuelto } from './Moneda';
 export interface ItemListaCliente {
   codigo: string; nombre: string; marca?: string; modelo?: string; imagenUrl?: string;
+  sucursalNombre?: string; activo?: boolean;
   tipoNombre?: string; subtipoNombre: string;
   precioListaArs: number | string | null;
+  precioListaUsd?: number | string | null;
   descuentoTotalPorcentaje: number;
   precioFinalArs: number | string | null;
   precioFinalUsd: number | string | null;
   iva?: number | string;
+  costoReposicion?: number | string | null;
+  margenMinimo?: number | string | null;
+  stockMinimo?: number | null;
+  cantidadDisponible?: number | null;
+  cantidadReservada?: number | null;
   monedaReferencia?: Moneda;
   importeReferencia?: string | null;
   importeFinalReferencia?: string | null;

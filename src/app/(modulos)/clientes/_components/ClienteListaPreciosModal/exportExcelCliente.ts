@@ -10,7 +10,7 @@ export function crearLibroListaPreciosCliente(params: ExportClienteParams) {
   const rows = ordenadas.map((fila) => Object.fromEntries(columnas.map((c) => [c.label, c.excel(fila)])));
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(rows, { header: columnas.map((c) => c.label) }), 'Lista de precios');
-  XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(encabezadoCliente(params, columnas.some((c) => c.key === 'precioClienteUsd'))), 'Datos');
+  XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(encabezadoCliente(params, columnas.some((c) => c.esUsd))), 'Datos');
   return workbook;
 }
 
