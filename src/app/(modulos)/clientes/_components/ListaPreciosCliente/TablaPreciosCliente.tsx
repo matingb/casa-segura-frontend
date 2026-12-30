@@ -1,7 +1,10 @@
 'use client';
 import Link from 'next/link';
-import { AlertTriangle, Info, Search } from 'lucide-react';
+import { AlertTriangle, Info } from 'lucide-react';
 import Select from '../../../../../components/ui/Select/Select';
+import FilterBar from '../../../../../components/ui/FilterBar/FilterBar';
+import ChipClasificacion from '../../../../../components/ui/Table/ChipClasificacion';
+import { CLASIFICACION_FILTER_FIELDS } from '../../../../../lib/utils/filtroClasificacion';
 import { formatARS, formatPorcentaje, formatUSD } from '../../../../../lib/utils/formatters';
 import { ajustadoAlMinimo, esPendienteRevision, ListaPreciosClienteEstado } from './useListaPreciosCliente';
 import Tooltip from '../../../../../components/ui/Tooltip/Tooltip';
@@ -24,7 +27,7 @@ export default function TablaPreciosCliente({ lista, sucursales, onAsignarRegion
   const { datos, items, itemsFiltrados, cargando, error, pendientes, soloPendientes, preciosEnCero, hayCotizacion, sinDescuentos } = lista;
   const mostrarUsd = hayCotizacion && items.some(item => item.precioFinalUsd != null);
   const mostrarDescuento = !sinDescuentos;
-  const columnas = 4 + (mostrarDescuento ? 2 : 0) + (mostrarUsd ? 1 : 0);
+  const columnas = 5 + (mostrarDescuento ? 2 : 0) + (mostrarUsd ? 1 : 0);
   const region = datos?.cliente.regionNombre;
   const habitual = Number(datos?.cliente.descuento_porcentaje ?? 0);
   const cotizacion = datos?.contexto_monetario.cotizacion_usd_ars;
@@ -68,12 +71,18 @@ export default function TablaPreciosCliente({ lista, sucursales, onAsignarRegion
             <span className={styles.datoValor}>{formatARS(cotizacion)}</span>
           </div>
         )}
-        <label className={styles.buscador}>
-          <Search size={15} className={styles.buscadorIcono} aria-hidden />
-          <input type="search" placeholder="Buscá por código, producto, marca o categoría" aria-label="Buscar productos"
-            value={lista.busqueda} onChange={(e) => lista.setBusqueda(e.target.value)} />
-        </label>
       </div>
+
+      <FilterBar
+        search={lista.busqueda}
+        onSearchChange={lista.setBusqueda}
+        searchPlaceholder="Buscá por código, producto, marca o categoría"
+        fields={CLASIFICACION_FILTER_FIELDS}
+        filters={lista.filters}
+        onFilterChange={lista.onFilterChange}
+        filterOptions={lista.filterOptions}
+        loading={cargando}
+      />
 
       {error && (
         <div className={`${styles.banner} ${styles.bannerError}`} role="alert">
@@ -125,6 +134,7 @@ export default function TablaPreciosCliente({ lista, sucursales, onAsignarRegion
               <th>Código</th>
               <th>Producto</th>
               <th>Categoría</th>
+              <th>Subcategoría</th>
               {mostrarDescuento && <th className={styles.num}>Precio de lista</th>}
               {mostrarDescuento && <th className={styles.num}>Descuento</th>}
               <th className={styles.num}>Precio cliente</th>
@@ -150,7 +160,8 @@ export default function TablaPreciosCliente({ lista, sucursales, onAsignarRegion
                     <div className={styles.nombre} title={item.nombre}>{item.nombre}</div>
                     {(item.marca || item.modelo) && <div className={styles.secundario}>{[item.marca, item.modelo].filter(Boolean).join(' · ')}</div>}
                   </td>
-                  <td>{item.subtipoNombre ? item.subtipoNombre : <span className={styles.muted}>Sin categoría</span>}</td>
+                  <td><ChipClasificacion texto={item.tipoNombre || 'Sin categoría'} vacio={!item.tipoNombre} /></td>
+                  <td><ChipClasificacion texto={item.subtipoNombre || 'Sin subcategoría'} vacio={!item.subtipoNombre} /></td>
                   {mostrarDescuento && <td className={`${styles.num} ${conDescuento ? styles.tachado : ''}`}>{formatARS(item.precioListaArs)}</td>}
                   {mostrarDescuento && (
                     <td className={styles.num}>

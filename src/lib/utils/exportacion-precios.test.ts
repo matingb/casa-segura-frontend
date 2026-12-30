@@ -5,7 +5,7 @@ import { crearLibroListaPrecios } from '../../app/(modulos)/lista-precios/_lib/e
 import { crearPdfListaPrecios } from '../../app/(modulos)/lista-precios/_lib/exportPdf';
 import { crearLibroListaPreciosCliente } from '../../app/(modulos)/clientes/_components/ClienteListaPreciosModal/exportExcelCliente';
 import { crearPdfListaPreciosCliente } from '../../app/(modulos)/clientes/_components/ClienteListaPreciosModal/exportPdfCliente';
-import { aFilaExportCliente, COLUMNAS_EXPORT_CLIENTE } from '../../app/(modulos)/clientes/_components/ClienteListaPreciosModal/columnasExportCliente';
+import { aFilaExportCliente, COLUMNAS_EXPORT_CLIENTE, PDF_COLUMNAS_EXPORT_CLIENTE } from '../../app/(modulos)/clientes/_components/ClienteListaPreciosModal/columnasExportCliente';
 import { StockItem } from '../types/Stock';
 import { ItemConMargenCalculado } from '../types/ListaPreciosCliente';
 import { DEFAULT_EXPORT_COLUMN_KEYS, PDF_EXPORT_COLUMNS } from '../../app/(modulos)/lista-precios/_lib/exportColumns';
@@ -93,5 +93,30 @@ describe('Archivos del catálogo', () => {
     const angosto = crearPdfListaPreciosCliente({ filas, columnas: ['codigo', 'nombre', 'marca', 'modelo', 'precioClienteArs'], cliente: { nombre: 'C' }, sucursalNombre: 'S', contexto });
     const ancho = crearPdfListaPreciosCliente({ filas, columnas: COLUMNAS_EXPORT_CLIENTE.map(c => c.key), cliente: { nombre: 'C' }, sucursalNombre: 'S', contexto });
     expect(angosto.internal.pageSize.getWidth()).toBeLessThan(ancho.internal.pageSize.getWidth());
+  });
+  it('la lista por cliente agrupa por categoría y subcategoría en PDF/Excel y soporta Imagen solo en PDF', () => {
+    const filas = [
+      aFilaExportCliente({ codigo: 'S1', nombre: 'Sensor', tipoNombre: 'Alarmas', subtipoNombre: 'Sensores', precioListaArs: '50', descuentoTotalPorcentaje: 0, precioFinalArs: '50', precioFinalUsd: null }),
+      aFilaExportCliente({ codigo: 'C1', nombre: 'Cámara', tipoNombre: 'Videovigilancia', subtipoNombre: 'Cámaras', precioListaArs: '100', descuentoTotalPorcentaje: 0, precioFinalArs: '100', precioFinalUsd: null }),
+      aFilaExportCliente({ codigo: 'N1', nombre: 'Varios', tipoNombre: '', subtipoNombre: '', precioListaArs: '20', descuentoTotalPorcentaje: 0, precioFinalArs: '20', precioFinalUsd: null }),
+    ];
+    const libro = crearLibroListaPreciosCliente({ filas, columnas: ['codigo', 'categoria', 'subcategoria', 'imagen'], cliente: { nombre: 'C' }, sucursalNombre: 'S', contexto });
+    const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(libro.Sheets['Lista de precios']);
+    expect(rows.map((r) => r['Código'])).toEqual(['S1', 'C1', 'N1']);
+    expect(rows[0]).toMatchObject({ 'Categoría': 'Alarmas', 'Subcategoría': 'Sensores' });
+    expect(Object.keys(rows[0])).not.toContain('Imagen');
+
+    const pdf = crearPdfListaPreciosCliente({
+      filas,
+      columnas: PDF_COLUMNAS_EXPORT_CLIENTE.map((c) => c.key),
+      cliente: { nombre: 'C' },
+      sucursalNombre: 'S',
+      contexto,
+    });
+    const tabla = (pdf as unknown as { lastAutoTable: { body: Array<{ cells: Record<number, { x: number }> }> } }).lastAutoTable;
+    expect(tabla.body[0].cells[0].x).toBe(16);
+    expect(tabla.body[1].cells[0].x).toBe(16);
+    expect(pdf.output()).toContain('ALARMAS');
+    expect(pdf.output()).toContain('Sensores');
   });
 });

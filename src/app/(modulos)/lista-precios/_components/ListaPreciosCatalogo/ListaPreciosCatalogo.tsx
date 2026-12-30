@@ -7,7 +7,8 @@ import ActionMenu from '../../../../../components/ui/ActionMenu/ActionMenu';
 import Card from '../../../../../components/ui/Card/Card';
 import Button from '../../../../../components/ui/Button/Button';
 import Table, { TableColumn } from '../../../../../components/ui/Table/Table';
-import FilterBar, { FilterField } from '../../../../../components/ui/FilterBar/FilterBar';
+import FilterBar from '../../../../../components/ui/FilterBar/FilterBar';
+import { CLASIFICACION_FILTER_FIELDS } from '../../../../../lib/utils/filtroClasificacion';
 import Combobox from '../../../../../components/ui/Combobox/Combobox';
 import Pagination from '../../../../../components/ui/Pagination/Pagination';
 import { StockItem } from '../../../../../lib/types/Stock';
@@ -35,10 +36,7 @@ const EXPORT_COLUMNS_STORAGE_KEYS: Record<'PDF' | 'Excel', string> = {
   Excel: 'casasegura:lista-precios:export-columns:excel',
 };
 
-const FILTER_FIELDS: FilterField[] = [
-  { key: 'categoria', label: 'Categoría', type: 'multiselect', placeholder: 'Todas' },
-  { key: 'subtipo', label: 'Subcategoría', type: 'multiselect', placeholder: 'Todas' },
-];
+const FILTER_FIELDS = CLASIFICACION_FILTER_FIELDS;
 
 export default function ListaPreciosCatalogo() {
   const router = useRouter();

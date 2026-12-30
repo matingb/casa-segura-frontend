@@ -6,13 +6,26 @@ import { ListaClienteNoDisponible } from '../ListaPreciosCliente/useListaPrecios
 import { useToast } from '../../../../../context/ToastContext';
 import ExportarColumnasModal from '../../../../../components/ExportarColumnasModal/ExportarColumnasModal';
 import { useExportacionCotizacion } from '../../../../../lib/hooks/useExportacionCotizacion';
+import { usePersistedState } from '../../../../../lib/hooks/usePersistedState';
+import { cargarMiniaturasPdf } from '../../../../../lib/utils/miniaturasPdf';
+import { COLUMNA_IMAGEN_PDF } from '../../../../../lib/utils/exportPdfListaPrecios';
 import { useListaPreciosCliente } from '../ListaPreciosCliente/useListaPreciosCliente';
 import TablaPreciosCliente from '../ListaPreciosCliente/TablaPreciosCliente';
 import { exportarListaPreciosClientePdf, DatosClienteExport } from './exportPdfCliente';
 import { exportarListaPreciosClienteExcel } from './exportExcelCliente';
-import { aFilaExportCliente, columnasElegiblesCliente } from './columnasExportCliente';
+import {
+  aFilaExportCliente,
+  columnasElegiblesCliente,
+  DEFAULT_EXPORT_COLUMN_KEYS_CLIENTE,
+} from './columnasExportCliente';
 import styles from './ClienteListaPreciosModal.module.css';
 export type { ItemConMargenCalculado } from './validarMargenListaPrecios';
+
+const EXPORT_COLUMNS_STORAGE_KEYS_CLIENTE: Record<'pdf' | 'excel', string> = {
+  pdf: 'casasegura:cliente-lista-precios:export-columns:pdf',
+  excel: 'casasegura:cliente-lista-precios:export-columns:excel',
+};
+
 interface Props {
   isOpen: boolean;
   onClose: () => void;
@@ -44,6 +57,32 @@ export default function ClienteListaPreciosModal({
   const lista = useListaPreciosCliente({ clienteId, sucursales, clienteActivo, activo: isOpen, onRecursoNoDisponible });
   const { datos, itemsFiltrados, cargando, hayCotizacion, filtroActivo, revalidarAcceso } = lista;
   const [formatoExportacion, setFormatoExportacion] = useState<'pdf' | 'excel' | null>(null);
+  const [columnasPdf, setColumnasPdf] = usePersistedState<string[]>(
+    EXPORT_COLUMNS_STORAGE_KEYS_CLIENTE.pdf,
+    DEFAULT_EXPORT_COLUMN_KEYS_CLIENTE,
+  );
+  const [columnasExcel, setColumnasExcel] = usePersistedState<string[]>(
+    EXPORT_COLUMNS_STORAGE_KEYS_CLIENTE.excel,
+    DEFAULT_EXPORT_COLUMN_KEYS_CLIENTE,
+  );
+  const filtrosActuales = JSON.stringify([lista.busqueda, lista.soloPendientes, lista.filters]);
+  const vistaActual = useRef({
+    clienteActivo,
+    sucursalId: lista.sucursalId,
+    datos,
+    filtros: filtrosActuales,
+    esSnapshotVigente: lista.esSnapshotVigente,
+  });
+  useEffect(() => {
+    vistaActual.current = {
+      clienteActivo,
+      sucursalId: lista.sucursalId,
+      datos,
+      filtros: filtrosActuales,
+      esSnapshotVigente: lista.esSnapshotVigente,
+    };
+  }, [clienteActivo, lista.sucursalId, datos, filtrosActuales, lista.esSnapshotVigente]);
+
   const exportacionAbierta = useRef<{
     formato: 'pdf' | 'excel';
     datos: ListaPreciosCliente;
@@ -51,7 +90,17 @@ export default function ClienteListaPreciosModal({
     filtrar: typeof lista.filtrar;
     filas: ReturnType<typeof aFilaExportCliente>[];
     filtroActivo: boolean;
+    filtros: string;
   } | null>(null);
+
+  const vistaCapturadaVigente = (captura: NonNullable<typeof exportacionAbierta.current>) => {
+    const actual = vistaActual.current;
+    return actual.clienteActivo &&
+      actual.sucursalId === captura.sucursalId &&
+      actual.filtros === captura.filtros &&
+      actual.esSnapshotVigente(captura.datos);
+  };
+
   useEffect(() => {
     if (isOpen && !clienteActivo) {
       exportacionAbierta.current = null;
@@ -71,7 +120,13 @@ export default function ClienteListaPreciosModal({
     razonSocial: clienteRazonSocial,
     nroDocumento: clienteNroDocumento,
   });
-  const exportar = (formato: 'pdf' | 'excel', data: ListaPreciosCliente, columnas: string[], filas: ReturnType<typeof aFilaExportCliente>[]) => {
+  const exportar = (
+    formato: 'pdf' | 'excel',
+    data: ListaPreciosCliente,
+    columnas: string[],
+    filas: ReturnType<typeof aFilaExportCliente>[],
+    miniaturas?: ReadonlyMap<string, string>,
+  ) => {
     if (!filas.length) throw new Error('No hay productos para exportar con el filtro actual.');
     const params = {
       filas,
@@ -79,6 +134,7 @@ export default function ClienteListaPreciosModal({
       cliente: datosCliente(data),
       sucursalNombre: data.sucursal.nombre,
       contexto: data.contexto_monetario,
+      miniaturas,
     };
     if (formato === 'pdf') exportarListaPreciosClientePdf(params);
     else exportarListaPreciosClienteExcel(params);
@@ -89,29 +145,49 @@ export default function ClienteListaPreciosModal({
     setFormatoExportacion(null);
     exportacionAbierta.current = null;
     if (!captura) return;
-    if (!clienteActivo || lista.sucursalId !== captura.sucursalId || !lista.esSnapshotVigente(captura.datos)) {
+    if (captura.formato === 'pdf') setColumnasPdf(columnas);
+    else setColumnasExcel(columnas);
+    if (!vistaCapturadaVigente(captura)) {
       showError('La selección o disponibilidad cambió. Volvé a cargar la lista antes de exportar.');
       return;
     }
+    const conImagenes = captura.formato === 'pdf' && columnas.includes(COLUMNA_IMAGEN_PDF);
     void comprobar({
       contexto: captura.datos.contexto_monetario,
       conservar: async () => {
-        if (!clienteActivo || lista.sucursalId !== captura.sucursalId || !lista.esSnapshotVigente(captura.datos)) {
+        if (!vistaCapturadaVigente(captura)) {
           throw new Error('La lista cambió o dejó de estar disponible antes de exportar.');
         }
+        const miniaturas = conImagenes ? await cargarMiniaturasPdf(captura.filas) : undefined;
+        if (conImagenes && !vistaCapturadaVigente(captura)) {
+          throw new Error('La selección, los filtros o la lista cambiaron durante la descarga de imágenes.');
+        }
         await revalidarAcceso();
-        if (!clienteActivo || lista.sucursalId !== captura.sucursalId || !lista.esSnapshotVigente(captura.datos)) {
+        if (!vistaCapturadaVigente(captura)) {
           throw new Error('La lista cambió o dejó de estar disponible durante la comprobación.');
         }
-        exportar(captura.formato, captura.datos, columnas, captura.filas);
+        exportar(captura.formato, captura.datos, columnas, captura.filas, miniaturas);
       },
       actualizar: async () => {
-        if (!clienteActivo || lista.sucursalId !== captura.sucursalId) throw new Error('La selección cambió antes de actualizar la lista.');
+        const antes = vistaActual.current;
+        if (!antes.clienteActivo || antes.sucursalId !== captura.sucursalId || antes.filtros !== captura.filtros) {
+          throw new Error('La selección cambió antes de actualizar la lista.');
+        }
         const nuevos = await lista.recargar();
-        if (!clienteActivo || !lista.esSnapshotVigente(nuevos) || nuevos.sucursal.id !== captura.sucursalId) {
+        const despues = vistaActual.current;
+        if (!despues.clienteActivo || !despues.esSnapshotVigente(nuevos) || nuevos.sucursal.id !== captura.sucursalId || despues.filtros !== captura.filtros) {
           throw new Error('La lista cambió o dejó de estar disponible durante la actualización.');
         }
-        exportar(captura.formato, nuevos, columnas, captura.filtrar(nuevos.items).map(aFilaExportCliente));
+        const filasActualizadas = captura.filtrar(nuevos.items).map(aFilaExportCliente);
+        const miniaturas = conImagenes ? await cargarMiniaturasPdf(filasActualizadas) : undefined;
+        if (conImagenes) {
+          await revalidarAcceso();
+          const final = vistaActual.current;
+          if (!final.clienteActivo || !final.esSnapshotVigente(nuevos) || final.sucursalId !== captura.sucursalId || final.filtros !== captura.filtros) {
+            throw new Error('La selección, los filtros o la lista cambiaron durante la descarga de imágenes.');
+          }
+        }
+        exportar(captura.formato, nuevos, columnas, filasActualizadas, miniaturas);
       },
     });
   };
@@ -134,7 +210,15 @@ export default function ClienteListaPreciosModal({
       showError('No hay productos para exportar con el filtro actual.');
       return;
     }
-    exportacionAbierta.current = { formato, datos, sucursalId: lista.sucursalId, filtrar: lista.filtrar, filas, filtroActivo };
+    exportacionAbierta.current = {
+      formato,
+      datos,
+      sucursalId: lista.sucursalId,
+      filtrar: lista.filtrar,
+      filas,
+      filtroActivo,
+      filtros: filtrosActuales,
+    };
     setFormatoExportacion(formato);
   };
 
@@ -206,8 +290,13 @@ export default function ClienteListaPreciosModal({
       {formatoExportacion && (
         <ExportarColumnasModal
           title={`Exportar lista de precios de ${clienteNombre}${clienteRazonSocial ? ` (${clienteRazonSocial})` : ''}`}
-          columnas={columnasElegiblesCliente(hayCotizacion)}
-          seleccionInicial={[]}
+          columnas={columnasElegiblesCliente(hayCotizacion, formatoExportacion)}
+          seleccionInicial={
+            Array.isArray(formatoExportacion === 'pdf' ? columnasPdf : columnasExcel)
+              ? (formatoExportacion === 'pdf' ? columnasPdf : columnasExcel)
+              : DEFAULT_EXPORT_COLUMN_KEYS_CLIENTE
+          }
+          seleccionPorDefecto={DEFAULT_EXPORT_COLUMN_KEYS_CLIENTE}
           resumen={resumenExportacion}
           confirmLabel={formatoExportacion === 'pdf' ? 'Exportar PDF' : 'Exportar Excel'}
           onClose={() => { setFormatoExportacion(null); exportacionAbierta.current = null; }}

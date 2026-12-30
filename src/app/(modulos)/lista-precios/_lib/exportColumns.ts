@@ -1,5 +1,11 @@
 import { StockItem } from '../../../../lib/types/Stock';
-import { numeroExcel } from '../../../../lib/utils/exportacion-precios';
+import {
+  agruparPorCategoriaYSubcategoria as agruparGenerico,
+  GrupoCategoriaExport as GrupoCategoriaGenerico,
+  numeroExcel,
+  SubgrupoExport as SubgrupoGenerico,
+} from '../../../../lib/utils/exportacion-precios';
+import { COLUMNA_IMAGEN_PDF } from '../../../../lib/utils/exportPdfListaPrecios';
 import { ItemConMargenCalculado } from '../../../../lib/types/ListaPreciosCliente';
 
 export interface ExportColumn {
@@ -30,7 +36,7 @@ export const EXPORT_COLUMNS: ExportColumn[] = [
   { key: 'cantidadReservada', label: 'Cantidad reservada', getValue: (item) => item.cantidadReservada },
 ];
 
-export const COLUMNA_IMAGEN_PDF = 'imagen';
+export { COLUMNA_IMAGEN_PDF };
 
 export const PDF_EXPORT_COLUMNS: ExportColumn[] = [
   { key: COLUMNA_IMAGEN_PDF, label: 'Imagen', getValue: () => '' },
@@ -51,25 +57,8 @@ export const DEFAULT_EXPORT_COLUMN_KEYS = [
   'activo',
 ];
 
-export interface SubgrupoExport {
-  subcategoria: string;
-  items: StockItem[];
-}
-
-export interface GrupoCategoriaExport {
-  categoria: string;
-  subgrupos: SubgrupoExport[];
-}
-
-const SIN_CATEGORIA = 'Sin categoría';
-const SIN_SUBCATEGORIA = 'Sin subcategoría';
-
-function compararEtiquetas(a: string, b: string, sinEtiqueta: string): number {
-  if (a === b) return 0;
-  if (a === sinEtiqueta) return 1;
-  if (b === sinEtiqueta) return -1;
-  return a.localeCompare(b);
-}
+export type SubgrupoExport = SubgrupoGenerico<StockItem>;
+export type GrupoCategoriaExport = GrupoCategoriaGenerico<StockItem>;
 
 /** Agrupa ítems por categoría (título mayor) y subcategoría (título menor) para exportación. */
 export function agruparPorCategoriaYSubcategoria(
@@ -77,28 +66,9 @@ export function agruparPorCategoriaYSubcategoria(
   getSubtipoNombre: (id: string) => string,
   getCategoriaNombre?: (id: string) => string | null
 ): GrupoCategoriaExport[] {
-  const categorias = new Map<string, Map<string, StockItem[]>>();
-  for (const item of items) {
-    const categoria = getCategoriaNombre?.(item.subtipoId)?.trim() || SIN_CATEGORIA;
-    const subcategoria = getSubtipoNombre(item.subtipoId)?.trim() || SIN_SUBCATEGORIA;
-    let subgrupos = categorias.get(categoria);
-    if (!subgrupos) {
-      subgrupos = new Map();
-      categorias.set(categoria, subgrupos);
-    }
-    let lista = subgrupos.get(subcategoria);
-    if (!lista) {
-      lista = [];
-      subgrupos.set(subcategoria, lista);
-    }
-    lista.push(item);
-  }
-  return Array.from(categorias.entries())
-    .sort(([a], [b]) => compararEtiquetas(a, b, SIN_CATEGORIA))
-    .map(([categoria, subgrupos]) => ({
-      categoria,
-      subgrupos: Array.from(subgrupos.entries())
-        .sort(([a], [b]) => compararEtiquetas(a, b, SIN_SUBCATEGORIA))
-        .map(([subcategoria, grupoItems]) => ({ subcategoria, items: grupoItems })),
-    }));
+  return agruparGenerico(
+    items,
+    (item) => getCategoriaNombre?.(item.subtipoId),
+    (item) => getSubtipoNombre(item.subtipoId)
+  );
 }

@@ -1,6 +1,7 @@
 import { ContextoMonetario, Moneda, PrecioResuelto } from './Moneda';
 export interface ItemListaCliente {
-  codigo: string; nombre: string; marca?: string; modelo?: string; subtipoNombre: string;
+  codigo: string; nombre: string; marca?: string; modelo?: string; imagenUrl?: string;
+  tipoNombre?: string; subtipoNombre: string;
   precioListaArs: number | string | null;
   descuentoTotalPorcentaje: number;
   precioFinalArs: number | string | null;

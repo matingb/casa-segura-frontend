@@ -4,6 +4,12 @@ import { descuentoEngineClient } from '../../../../../lib/api/descuento-engine.c
 import { CatalogoApiError } from '../../../../../lib/api/apiError';
 import { ItemConMargenCalculado, ListaPreciosCliente } from '../../../../../lib/types/ListaPreciosCliente';
 import { useCotizacionSucursal } from '../../../../../lib/hooks/useCotizacionSucursal';
+import { parseMultiFilterValue, serializeMultiFilterValue } from '../../../../../components/ui/FilterBar/FilterBar';
+import {
+  coincideFiltroClasificacion,
+  construirOpcionesClasificacion,
+  filtrarSubtiposPorCategorias,
+} from '../../../../../lib/utils/filtroClasificacion';
 
 export const esPendienteRevision = (item: ItemConMargenCalculado) => item.estadoPrecio === 'LEGADO_PENDIENTE_REVISION';
 /** Con precio de lista $ 0 el cálculo no aplica el mínimo: el problema es el precio, no el descuento. */
@@ -57,6 +63,7 @@ export function useListaPreciosCliente({
   const [error, setError] = useState<string | null>(null);
   const [busqueda, setBusqueda] = useState('');
   const [soloPendientes, setSoloPendientes] = useState(false);
+  const [filters, setFilters] = useState<Record<string, string>>({ categoria: '', subtipo: '' });
   const request = useRef(0);
   const accessRequest = useRef(0);
   const recargaEnCurso = useRef<{ contexto: string; promesa: Promise<ListaPreciosCliente> } | null>(null);
@@ -192,12 +199,51 @@ export function useListaPreciosCliente({
   const datosVisibles = cargaHabilitada && sucursalAlcanzable && datos?.sucursal.id === sucursalId && datos.cliente.id === clienteId ? datos : null;
   const items = useMemo(() => datosVisibles?.items ?? [], [datosVisibles]);
 
+  const onFilterChange = useCallback(
+    (campo: string, valor: string) => {
+      setFilters((prev) => {
+        const next = { ...prev, [campo]: valor };
+        if (campo === 'categoria') {
+          const categorias = parseMultiFilterValue(valor);
+          const subtiposActuales = parseMultiFilterValue(prev.subtipo ?? '');
+          const filtrados = filtrarSubtiposPorCategorias(
+            items,
+            categorias,
+            subtiposActuales,
+            (item) => item.tipoNombre ?? '',
+            (item) => item.subtipoNombre ?? '',
+          );
+          if (filtrados.length !== subtiposActuales.length) {
+            next.subtipo = serializeMultiFilterValue(filtrados);
+          }
+        }
+        return next;
+      });
+    },
+    [items]
+  );
+
+  const filterOptions = useMemo(() => {
+    const categoriasSeleccionadas = parseMultiFilterValue(filters.categoria ?? '');
+    return construirOpcionesClasificacion(
+      items,
+      categoriasSeleccionadas,
+      (item) => item.tipoNombre ?? '',
+      (item) => item.subtipoNombre ?? '',
+    );
+  }, [items, filters.categoria]);
+
   const filtrar = useCallback((lista: ItemConMargenCalculado[]) => {
     const q = busqueda.trim().toLowerCase();
-    return lista.filter(item =>
+    const rawCategoria = filters.categoria ?? '';
+    const rawSubtipo = filters.subtipo ?? '';
+    return lista.filter((item) =>
       (!soloPendientes || esPendienteRevision(item)) &&
-      (!q || [item.codigo, item.nombre, item.marca, item.modelo, item.subtipoNombre].some(v => v?.toLowerCase().includes(q))));
-  }, [busqueda, soloPendientes]);
+      coincideFiltroClasificacion(item.tipoNombre ?? '', rawCategoria) &&
+      coincideFiltroClasificacion(item.subtipoNombre ?? '', rawSubtipo) &&
+      (!q || [item.codigo, item.nombre, item.marca, item.modelo, item.tipoNombre, item.subtipoNombre].some((v) => v?.toLowerCase().includes(q)))
+    );
+  }, [busqueda, soloPendientes, filters.categoria, filters.subtipo]);
 
   const itemsFiltrados = useMemo(() => filtrar(items), [filtrar, items]);
   const pendientes = useMemo(() => items.filter(esPendienteRevision).length, [items]);
@@ -229,8 +275,11 @@ export function useListaPreciosCliente({
     error: !clienteActivo ? 'El cliente está inactivo. Reactivalo para consultar o exportar su lista de precios.'
       : error ?? (!sucursalAlcanzable && sucursalElegida ? 'El punto de venta ya no está disponible dentro de tu alcance.' : null),
     recargar, busqueda, setBusqueda,
+    filters, onFilterChange, filterOptions,
     soloPendientes: soloPendientes && pendientes > 0, setSoloPendientes,
-    filtroActivo: busqueda.trim() !== '' || (soloPendientes && pendientes > 0),
+    filtroActivo: busqueda.trim() !== '' || (soloPendientes && pendientes > 0) ||
+      parseMultiFilterValue(filters.categoria ?? '').length > 0 ||
+      parseMultiFilterValue(filters.subtipo ?? '').length > 0,
     pendientes, preciosEnCero, contexto,
     hayCotizacion: contexto?.cotizacion_usd_ars != null,
     sinDescuentos: items.length > 0 && items.every(item => !(item.descuentoTotalPorcentaje > 0)),
