@@ -59,6 +59,7 @@ export default function DescuentoProductoEditor({ clienteId, productos, lista, o
   const item = productoId ? itemPorProducto.get(productoId) : undefined;
   const existente = productos.find(p => p.productoId === productoId);
   const sinProducto = item ? simularPrecio(item, { 'producto-cliente': null }) : null;
+  const basePrecioFinal = item ? simularPrecio(item, { 'producto-cliente': 0 }) : null;
   const otrosAportes = useMemo(
     () => item
       ? ordenarAportes((item.descuentosAportes ?? []).filter((a) => a.nivel !== 'producto-cliente' && Number(a.porcentaje) > 0))
@@ -134,13 +135,22 @@ export default function DescuentoProductoEditor({ clienteId, productos, lista, o
       setErrorPrecioFinal('El precio no puede ser negativo.');
       return;
     }
-    if (!item || !sinProducto || sinProducto.precioFinal <= 0) return;
-    if (target >= sinProducto.precioFinal) {
-      setErrorPrecioFinal('Debe ser menor al precio actual.');
+    if (!item || !basePrecioFinal || basePrecioFinal.precioFinal <= 0) return;
+    if (target >= basePrecioFinal.precioFinal) {
+      setErrorPrecioFinal(
+        sinProducto && basePrecioFinal.precioFinal > sinProducto.precioFinal
+          ? `Debe ser menor a ${formatARS(basePrecioFinal.precioFinal)} (el descuento por producto reemplaza al general).`
+          : 'Debe ser menor al precio actual.'
+      );
       setPorcentaje('0');
       return;
     }
-    const descuentoCalculado = Math.round((1 - target / sinProducto.precioFinal) * 10000) / 100;
+    const descuentoCalculado = Math.round((1 - target / basePrecioFinal.precioFinal) * 10000) / 100;
+    if (descuentoCalculado <= 0) {
+      setErrorPrecioFinal('El descuento tiene que ser mayor a 0%.');
+      setPorcentaje('0');
+      return;
+    }
     if (descuentoCalculado > 100) {
       setErrorPrecioFinal('El descuento no puede superar el 100%.');
       setPorcentaje('100');
